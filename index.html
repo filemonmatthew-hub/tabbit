@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patungan</title>
+<meta name="description" content="Bagi tagihan sesuai pesanan, lengkap dengan service charge dan pajak.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;600&display=swap">
+<style>
+:root{--bg:#e8f0ea;--paper:#fff;--ink:#10251b;--muted:#5b6f64;--line:#c9d8ce;--accent:#0d7a4e;--on:#fff;--warn:#b4531a}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1511;--paper:#15221c;--ink:#e6f3ec;--muted:#93aa9e;--line:#2b4036;--accent:#46d696;--on:#062015;--warn:#ffab70;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'DM Sans',system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:24px 16px 64px;display:grid;gap:16px}
+h1,h2{font-family:'Bricolage Grotesque','DM Sans',sans-serif;margin:0}
+h1{font-size:40px;font-weight:800;letter-spacing:-.02em}h2{font-size:19px;margin-bottom:10px}
+p{margin:0}.muted{color:var(--muted);font-size:14px}
+section{background:var(--paper);border-radius:14px;padding:16px;min-width:0}
+input,select,button{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:transparent;padding:10px 12px;min-width:0}
+select option{background:var(--paper)}
+button{cursor:pointer;font-weight:600}button.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px}.row>input{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{padding:5px 12px;border-radius:99px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.item{border-top:1px dashed var(--line);padding:12px 0}
+.item .row input[type=text]{flex:2}.item .row input[inputmode=numeric]{flex:1;text-align:right}
+.x{border:0;color:var(--muted);padding:6px 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:grid;gap:4px;font-size:14px;color:var(--muted);min-width:0}label>*{color:var(--ink)}
+.line{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.total{font:800 26px 'Bricolage Grotesque',sans-serif;border-top:2px dashed var(--line);margin-top:8px;padding-top:8px}
+.person{border-top:1px dashed var(--line);padding:10px 0}.person b:last-child{font-size:19px;color:var(--accent)}
+.warn{color:var(--warn);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Patungan</h1><p class="muted">Bayar sesuai pesananmu, bukan dibagi rata.</p></header>
+
+  <section><h2>Siapa saja yang ikut?</h2>
+    <form class="row" id="addPerson"><input id="pname" placeholder="Nama teman" aria-label="Nama teman" maxlength="20" autocomplete="off"><button class="main">Tambah</button></form>
+    <div class="chips" id="people"></div>
+  </section>
+
+  <section><h2>Pesanan</h2>
+    <div class="row"><button id="addItem" class="main">+ Tambah pesanan</button><button id="scanBtn">Foto struk</button><input type="file" id="scan" accept="image/*" hidden></div>
+    <p class="muted" id="scanMsg" role="status" style="margin-top:8px">Isi harga total per baris. Lalu pilih siapa yang ikut makan.</p>
+    <div id="items"></div>
+  </section>
+
+  <section><h2>Pajak dan biaya</h2>
+    <div class="grid">
+      <label>Jenis pajak<select id="taxKind">
+        <option value="10">Restoran 10%</option><option value="11">PPN 11%</option><option value="12">PPN mewah 12%</option>
+        <option value="0">Sudah termasuk</option><option value="c">Isi sendiri</option></select></label>
+      <label id="taxCustomWrap" hidden>Pajak (%)<input id="taxCustom" inputmode="decimal"></label>
+      <label>Service charge (%)<input id="service" inputmode="decimal" placeholder="0"></label>
+      <label>Diskon (Rp)<input id="discount" inputmode="numeric" placeholder="0"></label>
+      <label>Yang bayar dulu<select id="payer"></select></label>
+    </div>
+    <p class="muted" style="margin-top:10px">Cek struk: tarif pajak restoran bisa beda di tiap daerah, maksimal 10%. Pajak dihitung setelah diskon dan service charge.</p>
+  </section>
+
+  <section aria-live="polite"><h2>Hasil</h2><div id="result"></div>
+    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="main" id="copy">Salin untuk WhatsApp</button><button id="reset">Mulai baru</button></div>
+    <p class="muted" id="copyMsg" role="status"></p>
+    <textarea id="copyBox" hidden readonly rows="8" style="width:100%"></textarea>
+  </section>
+</main>
+<script src="split.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const rp = n => 'Rp' + n.toLocaleString('id-ID');
+const num = v => Number(String(v).replace(/\D/g, '')) || 0;
+const pct = v => Math.min(100, Math.max(0, parseFloat(String(v).replace(',', '.')) || 0));
+const fresh = () => ({ people: [], items: [], service: '', taxKind: '10', taxCustom: '', discount: '', payer: '', next: 1 });
+let S = fresh();
+try { const d = JSON.parse(localStorage.getItem('patungan')); if (d && Array.isArray(d.people)) S = { ...S, ...d }; } catch (e) {}
+
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids);
+  return n;
+}
+function calc() {
+  return splitBill({ people: S.people, items: S.items, servicePct: pct(S.service), taxPct: pct(S.taxKind === 'c' ? S.taxCustom : S.taxKind), discount: num(S.discount) });
+}
+function chip(text, on, click, label) {
+  const b = el('button', { type: 'button', className: 'chip', textContent: text, onclick: click });
+  if (on !== null) b.setAttribute('aria-pressed', on);
+  if (label) b.setAttribute('aria-label', label);
+  return b;
+}
+function renderPeople() {
+  $('people').replaceChildren(...S.people.map(p => chip(p.name + '  ✕', null, () => {
+    S.people = S.people.filter(x => x !== p);
+    S.items.forEach(i => i.who = i.who.filter(id => id !== p.id));
+    render();
+  }, 'Hapus ' + p.name)));
+  $('payer').replaceChildren(el('option', { value: '', textContent: 'Pilih...' }), ...S.people.map(p => el('option', { value: p.id, textContent: p.name })));
+  $('payer').value = S.people.some(p => String(p.id) === S.payer) ? S.payer : '';
+}
+function renderItems() {
+  $('items').replaceChildren(...S.items.map(it => {
+    const name = el('input', { type: 'text', value: it.name, placeholder: 'Nama pesanan', ariaLabel: 'Nama pesanan', oninput: e => { it.name = e.target.value; update(); } });
+    const price = el('input', { inputMode: 'numeric', value: it.price ? it.price.toLocaleString('id-ID') : '', placeholder: 'Harga', ariaLabel: 'Harga',
+      oninput: e => { it.price = num(e.target.value); e.target.value = it.price ? it.price.toLocaleString('id-ID') : ''; update(); } });
+    const del = el('button', { className: 'x', textContent: '✕', ariaLabel: 'Hapus pesanan', onclick: () => { S.items = S.items.filter(x => x !== it); render(); } });
+    const who = el('div', { className: 'chips' }, ...S.people.map(p => chip(p.name, it.who.includes(p.id), () => {
+      it.who = it.who.includes(p.id) ? it.who.filter(i => i !== p.id) : [...it.who, p.id];
+      render();
+    })));
+    if (S.people.length > 1) who.append(chip('Semua', null, () => { it.who = S.people.map(p => p.id); render(); }));
+    return el('div', { className: 'item' }, el('div', { className: 'row' }, name, price, del), who);
+  }));
+}
+function line(a, b, cls = '') { return el('div', { className: 'line ' + cls }, el('span', { textContent: a }), el('b', { textContent: b })); }
+function update() {
+  const r = calc(), box = $('result');
+  box.replaceChildren();
+  if (!S.people.length || !r.subtotal) box.append(el('p', { className: 'muted', textContent: 'Tambah teman dan pesanan, hasilnya muncul di sini.' }));
+  else {
+    S.people.forEach((p, i) => box.append(line(p.name, rp(r.pays[i]), 'person')));
+    box.append(line('Subtotal', rp(r.subtotal)));
+    if (r.discount) box.append(line('Diskon', '-' + rp(r.discount)));
+    if (r.service) box.append(line('Service charge', rp(r.service)));
+    if (r.tax) box.append(line('Pajak', rp(r.tax)));
+    box.append(line('Total', rp(r.total), 'total'));
+  }
+  if (r.unassigned) box.append(el('p', { className: 'warn', textContent: rp(r.unassigned) + ' belum ada yang pilih, jadi belum dihitung.' }));
+  try { localStorage.setItem('patungan', JSON.stringify(S)); } catch (e) {}
+}
+function render() {
+  renderPeople(); renderItems();
+  for (const k of ['service', 'taxKind', 'taxCustom', 'discount']) $(k).value = S[k];
+  $('taxCustomWrap').hidden = S.taxKind !== 'c';
+  update();
+}
+function addItem(name = '', price = 0) { S.items.push({ id: S.next++, name, price, who: [] }); }
+
+$('addPerson').onsubmit = e => {
+  e.preventDefault();
+  const name = $('pname').value.trim();
+  if (name) { S.people.push({ id: S.next++, name }); $('pname').value = ''; render(); }
+};
+$('addItem').onclick = () => { addItem(); render(); $('items').lastChild.querySelector('input').focus(); };
+for (const k of ['service', 'taxKind', 'taxCustom', 'discount']) $(k).oninput = e => { S[k] = e.target.value; $('taxCustomWrap').hidden = S.taxKind !== 'c'; update(); };
+$('payer').onchange = e => { S.payer = e.target.value; update(); };
+$('reset').onclick = e => {
+  const b = e.target;
+  if (b.dataset.sure) { S = fresh(); delete b.dataset.sure; b.textContent = 'Mulai baru'; $('copyBox').hidden = true; $('copyMsg').textContent = ''; render(); return; }
+  b.dataset.sure = 1; b.textContent = 'Yakin hapus semua?';
+  setTimeout(() => { delete b.dataset.sure; b.textContent = 'Mulai baru'; }, 3000);
+};
+$('copy').onclick = async () => {
+  const r = calc();
+  if (!r.total) { $('copyMsg').textContent = 'Belum ada yang bisa disalin.'; return; }
+  const payer = S.people.find(p => String(p.id) === S.payer);
+  const text = ['*Patungan* (total ' + rp(r.total) + ')',
+    ...S.people.map((p, i) => p === payer ? `${p.name}: ${rp(r.pays[i])} (sudah bayar duluan)` : `${p.name}: ${rp(r.pays[i])}`),
+    ...(payer ? ['', 'Transfer ke ' + payer.name + ' ya 🙏'] : []),
+    ...(r.unassigned ? ['', 'Belum dihitung: ' + rp(r.unassigned)] : [])].join('\n');
+  try { await navigator.clipboard.writeText(text); $('copyMsg').textContent = 'Tersalin. Tempel di grup.'; }
+  catch (e) { $('copyBox').hidden = false; $('copyBox').value = text; $('copyBox').select(); $('copyMsg').textContent = 'Salin teks di bawah ini.'; }
+};
+
+// Receipt photo: OCR runs in the browser; the library is loaded only when needed.
+function loadOCR() {
+  return window.Tesseract ? Promise.resolve() : new Promise((ok, fail) => {
+    document.head.append(el('script', { src: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', onload: ok, onerror: fail }));
+  });
+}
+$('scanBtn').onclick = () => $('scan').click();
+$('scan').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $('scanBtn').disabled = true;
+  $('scanMsg').textContent = 'Membaca struk... pertama kali agak lama.';
+  try {
+    await loadOCR();
+    const worker = await Tesseract.createWorker('ind');
+    const { data } = await worker.recognize(file);
+    await worker.terminate();
+    const found = parseReceipt(data.text);
+    found.forEach(f => addItem(f.name, f.price));
+    render();
+    $('scanMsg').textContent = found.length ? `${found.length} pesanan terbaca. Cek lagi angkanya, bisa salah baca.` : 'Tidak ada pesanan yang terbaca. Coba foto lebih terang dan lurus, atau isi manual.';
+  } catch (err) {
+    $('scanMsg').textContent = 'Gagal membaca struk. Cek internet, atau isi manual.';
+  }
+  $('scanBtn').disabled = false; e.target.value = '';
+};
+render();
+</script>
+</body>
+</html>

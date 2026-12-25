@@ -46,6 +46,9 @@ button.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
 .item input{background:var(--card);padding-inline:10px}
 .item .row{gap:6px}
 .item .price{width:100px;flex:none;text-align:right;font-family:'Space Mono',monospace;font-weight:700;padding-inline:10px}
+.qty{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;color:var(--muted)}
+.qty button{padding:0;width:30px;height:30px;border-radius:10px;background:var(--card);color:var(--ink)}
+.qty b{min-width:20px;text-align:center;color:var(--ink)}
 .x{border:0;color:var(--muted);padding:6px 4px}
 .who{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .who button{border-radius:99px;padding:4px 12px 4px 5px;display:flex;align-items:center;gap:7px;font-size:14px;background:var(--card)}
@@ -105,7 +108,7 @@ textarea{width:100%;font:inherit;border-radius:14px;padding:12px;background:var(
   <section class="card"><h2><b>2</b>Pesanannya apa?</h2>
     <div class="tools"><button id="addItem" class="main">＋ Isi manual</button><button id="scanBtn">📷 Foto struk</button></div>
     <input type="file" id="scan" accept="image/*" hidden>
-    <p class="hint" id="scanMsg" role="status">Tulis harga total per baris, lalu ketuk nama yang ikut makan.</p>
+    <p class="hint" id="scanMsg" role="status">Tulis harga total per baris (untuk semua porsi), lalu ketuk nama yang ikut makan.</p>
     <div id="items"></div>
   </section>
 
@@ -183,7 +186,12 @@ function renderItems() {
     })));
     if (S.people.length > 1) who.append(el('button', { type: 'button', className: 'all', textContent: 'Semua', onclick: () => { it.who = S.people.map(p => p.id); render(); } }));
     if (!it.who.length) who.append(el('span', { className: 'need', textContent: S.people.length ? 'Ketuk siapa yang makan ini' : 'Tambah teman dulu di langkah 1' }));
-    return el('div', { className: 'item' }, el('div', { className: 'row' }, name, price, del), who);
+    const step = d => () => { it.qty = Math.min(99, Math.max(1, (it.qty || 1) + d)); render(); };
+    const qty = el('div', { className: 'qty' }, el('span', { textContent: 'Porsi' }),
+      el('button', { type: 'button', textContent: '−', ariaLabel: 'Kurangi porsi', onclick: step(-1) }),
+      el('b', { textContent: it.qty || 1 }),
+      el('button', { type: 'button', textContent: '＋', ariaLabel: 'Tambah porsi', onclick: step(1) }));
+    return el('div', { className: 'item' }, el('div', { className: 'row' }, name, price, del), qty, who);
   }));
 }
 function renderTax() {
@@ -204,7 +212,10 @@ function update() {
   else {
     box.append(el('p', { className: 'center', textContent: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) }), dash());
     S.people.forEach((p, i) => {
-      const eaten = S.items.filter(it => it.price && it.who.includes(p.id)).map(it => (it.name || 'Pesanan') + (it.who.length > 1 ? ` (1/${it.who.length})` : ''));
+      const eaten = S.items.filter(it => it.price && it.who.includes(p.id)).map(it => {
+        const part = portionLabel(it.qty, it.who.length);
+        return (it.name || 'Pesanan') + (part ? ` (${part})` : '');
+      });
       const head = line(p.name, rp(r.pays[i]));
       if (S.payer === String(p.id)) head.firstChild.append(el('span', { className: 'stamp', textContent: 'BAYAR DULU' }));
       box.append(el('div', { className: 'person' }, avatar(p), el('div', {}, head, el('small', { textContent: eaten.join(', ') || 'tidak pesan apa-apa' }))));
@@ -231,7 +242,7 @@ function render() {
   for (const k of ['service', 'taxCustom', 'discount']) $(k).value = S[k];
   update();
 }
-function addItem(name = '', price = 0) { S.items.push({ id: S.next++, name, price, who: [] }); }
+function addItem(name = '', price = 0, qty = 1) { S.items.push({ id: S.next++, name, price, qty, who: [] }); }
 
 $('addPerson').onsubmit = e => {
   e.preventDefault();
@@ -251,7 +262,7 @@ function loadDemo() {
   clearAll();
   S.people = ['Filemon', 'Budi', 'Sari'].map(name => ({ id: S.next++, name }));
   const [a, b, c] = S.people.map(p => p.id);
-  [['Nasi Goreng', 50000, [a, b]], ['Ayam Bakar', 32000, [c]], ['Es Teh Manis', 15000, [a, b, c]]].forEach(([n, p, who]) => { addItem(n, p); S.items.at(-1).who = who; });
+  [['Nasi Goreng', 50000, [a, b], 2], ['Ayam Bakar', 32000, [c], 1], ['Es Teh Manis', 15000, [a, b, c], 3]].forEach(([n, p, who, q]) => { addItem(n, p, q); S.items.at(-1).who = who; });
   S.service = '5'; S.payer = String(a);
   render();
 }
@@ -292,7 +303,7 @@ $('scan').onchange = async e => {
     const { data } = await worker.recognize(file);
     await worker.terminate();
     const found = parseReceipt(data.text);
-    found.forEach(f => addItem(f.name, f.price));
+    found.forEach(f => addItem(f.name, f.price, f.qty));
     render();
     $('scanMsg').textContent = found.length ? `${found.length} pesanan terbaca. Cek lagi angkanya, bisa salah baca.` : 'Tidak ada pesanan yang terbaca. Coba foto lebih terang dan lurus, atau isi manual.';
   } catch (err) {

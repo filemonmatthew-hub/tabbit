@@ -1,0 +1,4 @@
+android/out/
+*.keystore
+*.apk
+*.zip

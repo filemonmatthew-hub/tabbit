@@ -161,14 +161,19 @@ $('copy').onclick = async () => {
     ...S.people.map((p, i) => p === payer ? `${p.name}: ${rp(r.pays[i])} (sudah bayar duluan)` : `${p.name}: ${rp(r.pays[i])}`),
     ...(payer ? ['', 'Transfer ke ' + payer.name + ' ya 🙏'] : []),
     ...(r.unassigned ? ['', 'Belum dihitung: ' + rp(r.unassigned)] : [])].join('\n');
+  if (window.Android) { window.Android.share(text); return; }
   try { await navigator.clipboard.writeText(text); $('copyMsg').textContent = 'Tersalin. Tempel di grup.'; }
   catch (e) { $('copyBox').hidden = false; $('copyBox').value = text; $('copyBox').select(); $('copyMsg').textContent = 'Salin teks di bawah ini.'; }
 };
 
 // Receipt photo: OCR runs in the browser; the library is loaded only when needed.
+// The Android app ships the OCR files itself (see android/), so it works offline.
+const IN_APP = location.hostname === 'patungan.app';
+const local = path => new URL(path, location.href).href;
+const OCR_OPTS = IN_APP ? { workerPath: local('ocr/worker.min.js'), corePath: local('ocr'), langPath: local('ocr') } : {};
 function loadOCR() {
   return window.Tesseract ? Promise.resolve() : new Promise((ok, fail) => {
-    document.head.append(el('script', { src: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', onload: ok, onerror: fail }));
+    document.head.append(el('script', { src: IN_APP ? 'ocr/tesseract.min.js' : 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', onload: ok, onerror: fail }));
   });
 }
 $('scanBtn').onclick = () => $('scan').click();
@@ -179,7 +184,7 @@ $('scan').onchange = async e => {
   $('scanMsg').textContent = 'Membaca struk... pertama kali agak lama.';
   try {
     await loadOCR();
-    const worker = await Tesseract.createWorker('ind');
+    const worker = await Tesseract.createWorker('ind', 1, OCR_OPTS);
     const { data } = await worker.recognize(file);
     await worker.terminate();
     const found = parseReceipt(data.text);
@@ -191,6 +196,7 @@ $('scan').onchange = async e => {
   }
   $('scanBtn').disabled = false; e.target.value = '';
 };
+if (window.Android) $('copy').textContent = 'Bagikan ke WhatsApp';
 render();
 </script>
 </body>

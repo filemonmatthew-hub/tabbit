@@ -11,11 +11,12 @@ import java.io.IOException;
 /** Shows the bundled web app. No internet permission: every file comes from the APK. */
 public class MainActivity extends Activity {
     private static final String HOST = "patungan.app";
+    private WebView web;
     private ValueCallback<Uri[]> picker;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        WebView web = new WebView(this);
+        web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.addJavascriptInterface(new Object() {
@@ -53,6 +54,13 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("https://" + HOST + "/");
+    }
+
+    /** Back goes to the previous step first, then leaves the app. */
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("backStep()", new ValueCallback<String>() {
+            public void onReceiveValue(String moved) { if (!"true".equals(moved)) finish(); }
+        });
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

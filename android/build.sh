@@ -25,10 +25,10 @@ assert n == 1
 open('out/assets/index.html', 'w', encoding='utf-8').write(html)
 from PIL import Image, ImageDraw
 im = Image.new('RGBA', (768, 768), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-d.rounded_rectangle((0, 0, 767, 767), 170, fill='#0d7a4e')
+d.rounded_rectangle((0, 0, 767, 767), 170, fill='#3d37f0')
 d.polygon([(210,130),(558,130),(558,630),(500,590),(442,630),(384,590),(326,630),(268,590),(210,630)], fill='white')
-for y in (240, 320, 400): d.rounded_rectangle((270, y, 498, y + 32), 16, fill='#0d7a4e')
-d.rounded_rectangle((270, 480, 384, 524), 20, fill='#46d696')
+for y in (240, 320, 400): d.rounded_rectangle((270, y, 498, y + 32), 16, fill='#3d37f0')
+d.rounded_rectangle((270, 480, 384, 524), 20, fill='#d2fb4e')
 im.resize((192, 192), Image.LANCZOS).save('out/res/mipmap-xxxhdpi/ic_launcher.png')
 P
 javac --release 8 -cp "$J" -d out/cls MainActivity.java

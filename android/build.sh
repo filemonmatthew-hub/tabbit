@@ -14,7 +14,7 @@ cp $N/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz out/assets/ocr/in
 for f in bricolage-grotesque-latin-{600,800} dm-sans-latin-{400,600} space-mono-latin-{400,700}; do
   cp $N/@fontsource/${f%-latin-*}/files/$f-normal.woff2 out/assets/fonts/
 done
-cp ../split.js out/assets/
+cp ../split.js ../icon.svg out/assets/
 python3 - <<'P'
 import re
 css = ''.join("@font-face{font-family:'%s';font-weight:%d;src:url(fonts/%s-latin-%d-normal.woff2)}" % (fam, w, d, w)
@@ -23,17 +23,12 @@ html = open('../index.html', encoding='utf-8').read()
 html, n = re.subn(r'<link rel="stylesheet" href="https://fonts[^>]*>', lambda m: '<style>' + css + '</style>', html)
 assert n == 1
 open('out/assets/index.html', 'w', encoding='utf-8').write(html)
-from PIL import Image, ImageDraw
-im = Image.new('RGBA', (768, 768), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-d.rounded_rectangle((0, 0, 767, 767), 170, fill='#3d37f0')
-d.polygon([(210,130),(558,130),(558,630),(500,590),(442,630),(384,590),(326,630),(268,590),(210,630)], fill='white')
-for y in (240, 320, 400): d.rounded_rectangle((270, y, 498, y + 32), 16, fill='#3d37f0')
-d.rounded_rectangle((270, 480, 384, 524), 20, fill='#d2fb4e')
-im.resize((192, 192), Image.LANCZOS).save('out/res/mipmap-xxxhdpi/ic_launcher.png')
+from PIL import Image
+Image.open('../icon.png').resize((192, 192), Image.LANCZOS).save('out/res/mipmap-xxxhdpi/ic_launcher.png')
 P
 javac --release 8 -cp "$J" -d out/cls MainActivity.java
 dalvik-exchange --dex --output=out/classes.dex out/cls
 aapt package -f -M AndroidManifest.xml -S out/res -A out/assets -I "$J" -F out/u.apk
 (cd out && aapt add u.apk classes.dex >/dev/null)
 zipalign -f 4 out/u.apk out/a.apk
-apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASS --key-pass env:KEYSTORE_PASS --out out/Patungan.apk out/a.apk
+apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASS --key-pass env:KEYSTORE_PASS --out out/Tabbit.apk out/a.apk

@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
                 Uri u = r.getUrl();
                 if (!HOST.equals(u.getHost())) return null;
                 String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1);
-                String type = path.endsWith(".js") ? "application/javascript" : path.endsWith(".html") ? "text/html" : "application/octet-stream";
+                String type = path.endsWith(".js") ? "application/javascript" : path.endsWith(".html") ? "text/html" : path.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream";
                 try {
                     // .gz files are stored under another name so the packager leaves them alone
                     return new WebResourceResponse(type, "UTF-8", getAssets().open(path.endsWith(".gz") ? path + ".bin" : path));

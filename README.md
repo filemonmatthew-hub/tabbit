@@ -1,4 +1,4 @@
-# Patungan
+# Tabbit
 
 Split a bill by what each person ordered, including service charge and tax (Indonesia). The UI is in Indonesian.
 

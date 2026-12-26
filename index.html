@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#3d37f0">
-<title>Patungan</title>
+<title>Tabbit</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="description" content="Bagi tagihan sesuai pesanan, lengkap dengan service charge dan pajak.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;600&family=Space+Mono:wght@400;700&display=swap">
 <style>
@@ -16,7 +19,7 @@ h1,h2,p{margin:0}h1,h2{font-family:'Bricolage Grotesque','DM Sans',sans-serif;fo
 header{background:var(--blue);color:#fff;border-bottom:3px solid var(--edge);padding:calc(16px + env(safe-area-inset-top,0px)) 16px 14px}
 .wrap{max-width:520px;margin:auto}
 .brand{display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1{font-size:30px;letter-spacing:-.03em;line-height:1}h1 i{font-style:normal;color:var(--lime)}
+h1 img{width:40px;height:40px;border:2px solid #15142b;border-radius:11px;vertical-align:-10px;margin-right:9px}h1{font-size:30px;letter-spacing:-.03em;line-height:1}h1 i{font-style:normal;color:var(--lime)}
 #demo{background:var(--lime);color:#15142b;padding:6px 14px;font-size:14px;box-shadow:3px 3px 0 #15142b;border:2px solid #15142b}
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px}
 #tabs button{border:0;background:none;color:#fff;padding:0;border-radius:0;font-size:12px;box-shadow:none;opacity:.65}
@@ -103,7 +106,7 @@ textarea{width:100%;font:inherit;border-radius:14px;padding:12px;background:var(
 </head>
 <body>
 <header><div class="wrap">
-  <div class="brand"><h1>Patungan<i>.</i></h1><button id="demo">✨ Coba contoh</button></div>
+  <div class="brand"><h1><img src="icon.svg" alt="" width="40" height="40">Tabbit<i>.</i></h1><button id="demo">✨ Coba contoh</button></div>
   <nav id="tabs" aria-label="Langkah"></nav>
 </div></header>
 <main>
@@ -364,7 +367,7 @@ $('copy').onclick = async () => {
   const r = calc();
   if (!r.total) { $('copyMsg').textContent = 'Belum ada yang bisa disalin.'; return; }
   const payer = S.people.find(p => String(p.id) === S.payer);
-  const text = ['*Patungan* (total ' + rp(r.total) + ')',
+  const text = ['*Tabbit* (total ' + rp(r.total) + ')',
     ...S.people.map((p, i) => p === payer ? `${p.name}: ${rp(r.pays[i])} (sudah bayar duluan)` : `${p.name}: ${rp(r.pays[i])}`),
     ...(payer ? ['', 'Transfer ke ' + payer.name + ' ya 🙏'] : []),
     ...(r.unassigned ? ['', 'Belum dihitung: ' + rp(r.unassigned)] : [])].join('\n');

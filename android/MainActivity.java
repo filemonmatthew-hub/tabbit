@@ -1,18 +1,23 @@
 package com.filemon.patungan;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 
 /** Shows the bundled web app. No internet permission: every file comes from the APK. */
 public class MainActivity extends Activity {
     private static final String HOST = "patungan.app";
     private WebView web;
     private ValueCallback<Uri[]> picker;
+    private String saveContent;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -23,6 +28,22 @@ public class MainActivity extends Activity {
             @JavascriptInterface public void share(String text) {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
                 startActivity(Intent.createChooser(send, "Bagikan"));
+            }
+            @JavascriptInterface public void shareImage(String base64) {
+                try (FileOutputStream out = new FileOutputStream(new File(getCacheDir(), "struk.png"))) {
+                    out.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT));
+                } catch (IOException e) { return; }
+                Intent send = new Intent(Intent.ACTION_SEND).setType("image/png")
+                    .putExtra(Intent.EXTRA_STREAM, ShareProvider.URI).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri("struk", ShareProvider.URI));
+                startActivity(Intent.createChooser(send, "Bagikan struk").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            }
+            @JavascriptInterface public void saveFile(final String name, final String type, final String content) {
+                runOnUiThread(new Runnable() { public void run() {
+                    saveContent = content;
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), 2);
+                } });
             }
         }, "Android");
         web.setWebViewClient(new WebViewClient() {
@@ -47,8 +68,11 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = callback;
-                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(Intent.createChooser(pick, "Pilih foto struk"), 1);
+                // the page has two file inputs: receipt photos and backup files
+                boolean photo = false;
+                for (String t : params.getAcceptTypes()) photo |= t.startsWith("image");
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType(photo ? "image/*" : "*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(Intent.createChooser(pick, photo ? "Pilih foto struk" : "Pilih file backup"), 1);
                 return true;
             }
         });
@@ -64,6 +88,15 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 2 && result == RESULT_OK && data != null && data.getData() != null && saveContent != null) {
+            try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                out.write(saveContent.getBytes("UTF-8"));
+                web.evaluateJavascript("fileSaved()", null);
+            } catch (IOException e) {
+                web.evaluateJavascript("toast('Gagal menyimpan file')", null);
+            }
+            saveContent = null;
+        }
         if (request != 1 || picker == null) return;
         picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         picker = null;

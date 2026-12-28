@@ -8,6 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="description" content="Bagi tagihan sesuai pesanan, lengkap dengan service charge dan pajak.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;600&family=Space+Mono:wght@400;700&display=swap">
 <style>
@@ -101,18 +102,69 @@ textarea{width:100%;font:inherit;border-radius:14px;padding:12px;background:var(
 #back{padding-inline:14px}
 @keyframes pop{from{transform:scale(.8);opacity:0}}
 @keyframes in{from{transform:translateX(28px);opacity:0}}
+.icon{padding:6px 12px;font-size:14px;background:#ffffff26;border-color:#ffffff66;color:#fff;box-shadow:none}
+.headbtns{display:flex;gap:8px}
+.view{display:grid;gap:16px;animation:in .28s}
+.hero{display:grid;gap:12px;text-align:center}.hero small{color:var(--muted);font-weight:600}
+#owed{font-family:'Space Mono',monospace;font-size:clamp(32px,10vw,44px);font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+.big{width:100%;padding:16px;font-size:18px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800}
+.lime{background:var(--lime);color:#15142b}
+.billcard{display:grid;gap:6px;text-align:left;width:100%;background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:14px 16px;margin-bottom:14px}
+.btop{display:flex;justify-content:space-between;gap:12px}.btop b{min-width:0;overflow-wrap:anywhere;font-size:18px;font-family:'Bricolage Grotesque',sans-serif}.btop .amt{font-family:'Space Mono',monospace;font-size:16px;white-space:nowrap}
+.billcard small{color:var(--muted);font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.prog{display:block;height:10px;border-radius:99px;background:var(--soft);border:2px solid var(--edge);overflow:hidden}.prog i{display:block;height:100%;background:var(--blue)}
+.billcard.done .prog i{background:var(--lime)}.billcard.done .state{color:var(--ink);font-weight:700;letter-spacing:.2em}
+.center2{text-align:center}.center2 img{width:88px;height:88px;border-radius:24px;border:2.5px solid var(--edge);box-shadow:var(--sh);margin-bottom:14px}
+.status{display:inline-block;margin-top:10px;background:var(--coral);color:#15142b;border:2.5px solid var(--edge);border-radius:99px;padding:5px 16px;font-weight:700}.status.done{background:var(--lime)}
+#dList{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+#dList li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--card);border:2.5px solid var(--edge);border-radius:20px;padding:12px}
+#dList .av{width:42px;height:42px;font-size:17px}
+.pname{flex:1;min-width:110px;display:grid;overflow-wrap:anywhere;font-weight:600}.pname b{font-family:'Space Mono',monospace}
+.pactions{display:flex;gap:8px;margin-left:auto}.pactions button{padding:7px 12px;font-size:14px}
+.tick[aria-pressed=true]{background:var(--lime);color:#15142b}
+.tag{font-size:13px;font-weight:700;border:2px dashed var(--edge);border-radius:10px;padding:5px 10px}
+.stack{display:grid;gap:12px}
+#friendsWrap{margin-top:16px}#friends{display:flex;flex-wrap:wrap;gap:8px}#friends button{border-radius:99px;padding:5px 12px;font-size:14px;box-shadow:2px 2px 0 var(--edge)}
+.danger{color:var(--warn)}
+#toast{position:fixed;left:50%;translate:-50% 0;bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:8;width:max-content;max-width:92vw;background:var(--ink);color:var(--bg);border-radius:16px;padding:10px 16px;display:flex;gap:14px;align-items:center;font-size:14px;font-weight:600}
+#toast button{background:var(--lime);color:#15142b;box-shadow:none;padding:4px 10px}
+.modal{position:fixed;inset:0;z-index:9;background:#0b0a1faa;display:grid;place-items:center;padding:24px}.modal .card{width:min(360px,100%)}.modal .actions{margin-top:16px}.modal .actions button{flex:1}
+.confetti{position:fixed;top:-12px;width:9px;height:14px;border-radius:3px;z-index:10;pointer-events:none;animation:fall 1.7s ease-in forwards}@keyframes fall{to{translate:var(--x) 105vh;rotate:720deg}}
+button.main:disabled{opacity:.5}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
-  <div class="brand"><h1><img src="icon.svg" alt="" width="40" height="40">Tabbit<i>.</i></h1><button id="demo">✨ Coba contoh</button></div>
+  <div class="brand"><h1><img src="icon.svg" alt="" width="40" height="40">Tabbit<i>.</i></h1><div class="headbtns"><button class="icon" id="demo" hidden>✨ Contoh</button><button class="icon" id="homeBtn" hidden>Beranda</button><button class="icon" id="gear">Pengaturan</button></div></div>
   <nav id="tabs" aria-label="Langkah"></nav>
 </div></header>
 <main>
+<section class="view" id="v-home">
+  <div class="card hero"><small>Belum dibayar</small><div id="owed">Rp0</div><small id="owedNote"></small>
+    <button class="main big" id="newBill">＋ Bagi tagihan baru</button><button class="big lime" id="resume" hidden>Lanjutkan yang tadi</button></div>
+  <div class="card center2" id="empty"><img src="icon.svg" alt="" width="88" height="88"><h2>Makan bareng, bayar adil</h2><p class="lead">Foto struknya, pilih siapa makan apa, pajak dan service dibagi otomatis.</p><button id="tryDemo">✨ Lihat contoh</button></div>
+  <div id="billList"></div>
+</section>
+<section class="view" id="v-detail" hidden>
+  <div class="card center2"><h2 id="dTitle"></h2><p class="lead" style="margin:0" id="dMeta"></p><span class="status" id="dStatus"></span></div>
+  <ul id="dList"></ul>
+  <div class="card stack" id="payHint"><p class="lead" style="margin:0">Isi rekening atau e-wallet kamu, biar ikut tertulis saat menagih.</p><button id="dSetPay">Isi info pembayaran</button></div>
+  <div class="stack"><button class="main big" id="dImage">Bagikan gambar struk</button><button class="big" id="dText">Bagikan teks ke grup</button><div class="tools"><button id="dEdit">Ubah tagihan</button><button class="danger" id="dDelete">Hapus</button></div></div>
+</section>
+<section class="view" id="v-settings" hidden>
+  <div class="card"><h2>Terima transfer di mana?</h2><p class="lead">Ikut tertulis di pesan tagihan dan gambar struk.</p><textarea id="payInfo" rows="3" maxlength="200" placeholder="Contoh:&#10;BCA 1234567890 a.n. Nama&#10;GoPay 0812xxxx" aria-label="Info pembayaran"></textarea></div>
+  <div class="card stack webonly" id="installCard" hidden><h2>Pasang di HP</h2><button class="main" id="install">Pasang di layar utama</button></div>
+  <div class="card stack webonly"><h2>Aplikasi Android</h2><a href="Tabbit.apk" download style="color:inherit;font-weight:700">Download APK</a></div>
+  <div class="card stack"><h2>Data kamu</h2><p class="lead" style="margin:0">Tidak ada akun dan tidak ada server. Data cuma ada di perangkat ini, jadi simpan backup sesekali.</p><button class="main" id="backup">Simpan backup</button><button id="restore">Pulihkan dari backup</button><button class="danger" id="wipe">Hapus semua data</button></div>
+  <p class="center">Tabbit 3.0 · buatan Filemon</p>
+</section>
+<div id="wizard" hidden>
   <div class="step"><section class="card"><h2>Siapa aja yang ikut?</h2><p class="lead">Masukkan nama teman makanmu satu per satu.</p>
     <form class="row" id="addPerson"><input class="grow" id="pname" placeholder="Nama teman" aria-label="Nama teman" maxlength="20" autocomplete="off"><button class="main">Tambah</button></form>
     <div id="people"></div>
+    <div id="friendsWrap" hidden><span class="label">Sering ikut</span><div id="friends"></div></div>
+    <label style="display:block;margin-top:20px"><span class="label">Nama tempat (opsional)</span><input id="title" maxlength="40" placeholder="mis. Warung Bu Tini" autocomplete="off"></label>
   </section></div>
 
   <div class="step" hidden><section class="card"><h2>Pesan apa aja?</h2><p class="lead">Harga diisi total untuk semua porsi.</p>
@@ -147,19 +199,24 @@ textarea{width:100%;font:inherit;border-radius:14px;padding:12px;background:var(
 
   <div class="step" hidden>
     <section id="receipt" aria-live="polite"><h2>STRUK</h2><div id="result"></div></section>
-    <div class="actions"><button class="main" id="copy">Salin untuk WhatsApp</button><button id="reset">Mulai baru</button></div>
+    <div class="stack" style="margin-top:22px"><button class="main big" id="toDetail">Pantau siapa yang udah bayar →</button><button class="big lime" id="shareImg">Bagikan gambar struk</button><div class="tools"><button id="copy">Salin teks</button><button id="reset">Mulai baru</button></div></div>
     <p class="hint" id="copyMsg" role="status"></p>
-    <textarea id="copyBox" aria-label="Teks untuk disalin" hidden readonly rows="8"></textarea>
   </div>
+</div>
 </main>
+<div id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastBtn" hidden></button></div>
+<div class="modal" id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="askTitle"><div class="card"><h2 id="askTitle"></h2><p class="lead" id="askText" style="margin:0"></p><div class="actions"><button id="askNo">Batal</button><button class="main" id="askYes"></button></div></div></div>
+<div class="modal" id="copySheet" hidden role="dialog" aria-label="Salin teks"><div class="card stack"><p class="lead" style="margin:0">Salin teks ini.</p><textarea id="copyBox" rows="9" readonly aria-label="Teks untuk disalin"></textarea><button id="copyClose">Tutup</button></div></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
 <div id="bar"><div><button id="back" aria-label="Kembali">←</button><span><small>Total tagihan</small><b id="barTotal"></b></span><button class="main" id="next">Lanjut →</button></div></div>
 <script src="split.js"></script>
+<script src="store.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const rp = n => 'Rp' + n.toLocaleString('id-ID');
 const num = v => Number(String(v).replace(/\D/g, '')) || 0;
 const pct = v => Math.min(100, Math.max(0, parseFloat(String(v).replace(',', '.')) || 0));
-const fresh = () => ({ people: [], items: [], service: '', taxKind: '10', taxCustom: '', discount: '', payer: '', next: 1, method: 'service-first', gross: false, rTax: '', rSvc: '', rTotal: '', rSub: '', sig: '' });
+const fresh = () => ({ people: [], items: [], service: '', taxKind: '10', taxCustom: '', discount: '', payer: '', next: 1, method: 'service-first', gross: false, rTax: '', rSvc: '', rTotal: '', rSub: '', sig: '', id: '', title: '', demo: false });
 const COLORS = ['#f0553a', '#3d37f0', '#a13fd6', '#d97a00', '#0a8f73', '#e0357e', '#4f7a14', '#1479b8'];
 const METHOD_TEXT = [
   ['service-first', 'Service dulu, baru pajak', 'Pajak dihitung dari harga + service. Sesuai aturan PBJT.'],
@@ -301,6 +358,7 @@ function update() {
   if (r.gap) box.append(el('p', { className: 'warn', textContent: 'Total struk ' + rp(num(S.rTotal)) + ', beda ' + rp(Math.abs(r.gap)) + '. Cek langkah Biaya.' }));
   $('matchMsg').textContent = matchMessage(r);
   $('barTotal').textContent = rp(r.total);
+  if (window.onBill) onBill(r, ready);
   try { localStorage.setItem('patungan', JSON.stringify(S)); } catch (e) {}
 }
 // One step per screen; the bottom bar moves between them.
@@ -315,6 +373,8 @@ function go(n) {
     return b;
   }));
   $('back').hidden = step === 0;
+  if (window.onBill) $('bar').hidden = step === 3;
+  if (window.onBill) { $('demo').hidden = step === 3; if (step === 0) renderFriends(); update(); }
   $('next').hidden = step === 3;
   scrollTo(0, 0);
 }
@@ -324,14 +384,16 @@ function render() {
   renderPeople(); renderItems(); renderTax();
   for (const k of ['service', 'taxCustom', 'discount']) $(k).value = S[k];
   for (const k of ['rTax', 'rSvc', 'rTotal']) $(k).value = S[k] ? num(S[k]).toLocaleString('id-ID') : '';
+  $('title').value = S.title;
   update();
 }
 function addItem(name = '', price = 0, qty = 1) { S.items.push({ id: S.next++, name, price, qty, who: [] }); }
 
+$('title').oninput = e => { S.title = e.target.value; update(); };
 $('addPerson').onsubmit = e => {
   e.preventDefault();
   const name = $('pname').value.trim();
-  if (name) { S.people.push({ id: S.next++, name }); $('pname').value = ''; render(); }
+  if (name) { S.people.push({ id: S.next++, name }); $('pname').value = ''; render(); renderFriends(); }
 };
 $('addItem').onclick = () => { addItem(); render(); $('items').lastChild.querySelector('input').focus(); };
 for (const k of ['service', 'taxCustom', 'discount']) $(k).oninput = e => { S[k] = e.target.value; update(); };
@@ -351,9 +413,10 @@ function confirmTwice(b, label, action) {
   b.dataset.sure = 1; b.textContent = 'Yakin ganti semua?';
   setTimeout(() => { delete b.dataset.sure; b.textContent = label; }, 3000);
 }
-function clearAll() { S = fresh(); $('copyBox').hidden = true; $('copyMsg').textContent = ''; }
+function clearAll() { S = fresh(); $('copyMsg').textContent = ''; $('scanMsg').textContent = 'Lalu ketuk nama yang ikut makan di tiap menu.'; }
 function loadDemo() {
   clearAll();
+  S.demo = true; S.title = 'Contoh';
   S.people = ['Filemon', 'Budi', 'Sari'].map(name => ({ id: S.next++, name }));
   const [a, b, c] = S.people.map(p => p.id);
   [['Nasi Goreng', 50000, [a, b], 2], ['Ayam Bakar', 32000, [c], 1], ['Es Teh Manis', 15000, [a, b, c], 3]].forEach(([n, p, who, q]) => { addItem(n, p, q); S.items.at(-1).who = who; });
@@ -361,19 +424,17 @@ function loadDemo() {
   render();
   go(3);
 }
-$('demo').onclick = e => S.people.length || S.items.length ? confirmTwice(e.target, '✨ Coba contoh', loadDemo) : loadDemo();
+$('demo').onclick = e => S.people.length || S.items.length ? confirmTwice(e.target, '✨ Contoh', loadDemo) : loadDemo();
 $('reset').onclick = e => confirmTwice(e.target, 'Mulai baru', () => { clearAll(); render(); go(0); });
 $('copy').onclick = async () => {
   const r = calc();
   if (!r.total) { $('copyMsg').textContent = 'Belum ada yang bisa disalin.'; return; }
   const payer = S.people.find(p => String(p.id) === S.payer);
-  const text = ['*Tabbit* (total ' + rp(r.total) + ')',
+  const text = ['*Tabbit*' + (S.title ? ' · ' + S.title : '') + ' (total ' + rp(r.total) + ')',
     ...S.people.map((p, i) => p === payer ? `${p.name}: ${rp(r.pays[i])} (sudah bayar duluan)` : `${p.name}: ${rp(r.pays[i])}`),
-    ...(payer ? ['', 'Transfer ke ' + payer.name + ' ya 🙏'] : []),
+    ...(A.payInfo ? ['', 'Transfer ke:', A.payInfo] : payer ? ['', 'Transfer ke ' + payer.name + ' ya 🙏'] : []),
     ...(r.unassigned ? ['', 'Belum dihitung: ' + rp(r.unassigned)] : [])].join('\n');
-  if (window.Android) { window.Android.share(text); return; }
-  try { await navigator.clipboard.writeText(text); $('copyMsg').textContent = 'Tersalin. Tempel di grup.'; }
-  catch (e) { $('copyBox').hidden = false; $('copyBox').value = text; $('copyBox').select(); $('copyMsg').textContent = 'Salin teks di bawah ini.'; }
+  shareText(text);
 };
 
 // Receipt photo: OCR runs in the browser; the library is loaded only when needed.
@@ -411,9 +472,10 @@ $('scan').onchange = async e => {
   }
   $('scanBtn').disabled = false; e.target.value = '';
 };
-if (window.Android) $('copy').textContent = 'Bagikan ke WhatsApp';
+if (window.Android) $('copy').textContent = 'Bagikan teks';
 render();
 go(0);
 </script>
+<script src="app.js"></script>
 </body>
 </html>

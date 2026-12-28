@@ -14,7 +14,7 @@ cp $N/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz out/assets/ocr/in
 for f in bricolage-grotesque-latin-{600,800} dm-sans-latin-{400,600} space-mono-latin-{400,700}; do
   cp $N/@fontsource/${f%-latin-*}/files/$f-normal.woff2 out/assets/fonts/
 done
-cp ../split.js ../icon.svg out/assets/
+cp ../split.js ../store.js ../app.js ../icon.svg out/assets/
 python3 - <<'P'
 import re
 css = ''.join("@font-face{font-family:'%s';font-weight:%d;src:url(fonts/%s-latin-%d-normal.woff2)}" % (fam, w, d, w)
@@ -26,7 +26,7 @@ open('out/assets/index.html', 'w', encoding='utf-8').write(html)
 from PIL import Image
 Image.open('../icon.png').resize((192, 192), Image.LANCZOS).save('out/res/mipmap-xxxhdpi/ic_launcher.png')
 P
-javac --release 8 -cp "$J" -d out/cls MainActivity.java
+javac --release 8 -cp "$J" -d out/cls MainActivity.java ShareProvider.java
 dalvik-exchange --dex --output=out/classes.dex out/cls
 aapt package -f -M AndroidManifest.xml -S out/res -A out/assets -I "$J" -F out/u.apk
 (cd out && aapt add u.apk classes.dex >/dev/null)

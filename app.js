@@ -215,4 +215,10 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e
 $('install').onclick = () => { installer.prompt(); installer = null; $('installCard').hidden = true; };
 if (window.Android) document.querySelectorAll('.webonly').forEach(x => x.remove());
 else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// hitung jumlah pengunjung web (Vercel Web Analytics), cuma alamat halaman tanpa isi data; tidak jalan di APK
+if (!window.Android && location.protocol === 'https:') {
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  va('beforeSend', e => ({ ...e, url: e.url.split(/[?#]/)[0] }));
+  const s = document.createElement('script'); s.defer = true; s.src = '/_vercel/insights/script.js'; document.head.append(s);
+}
 show('home');

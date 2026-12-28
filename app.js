@@ -159,7 +159,7 @@ function party() {
 // ---- pengaturan & backup
 function renderSettings() {
   $('payInfo').value = A.payInfo;
-  $('installCard').hidden = !installer;
+  if ($('installCard')) $('installCard').hidden = !installer; // tidak ada di APK
 }
 function restore(t) {
   const data = Store.fromBackup(t);

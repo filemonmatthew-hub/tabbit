@@ -1,5 +1,5 @@
 // Offline: ambil dari jaringan dulu supaya selalu versi terbaru, kalau gagal pakai simpanan.
-const CACHE = 'tabbit-v3';
+const CACHE = 'tabbit-v4';
 const FILES = ['./', 'split.js', 'store.js', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
 // font dan mesin baca struk ikut disimpan setelah pertama kali dipakai
 const OUTSIDE = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'tessdata.projectnaptha.com'];

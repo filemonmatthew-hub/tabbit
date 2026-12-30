@@ -1,6 +1,6 @@
 // Offline: ambil dari jaringan dulu supaya selalu versi terbaru, kalau gagal pakai simpanan.
-const CACHE = 'tabbit-v5';
-const FILES = ['./', 'split.js', 'gabung.js', 'store.js', 'akun.js', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
+const CACHE = 'tabbit-v6';
+const FILES = ['./', 'split.js', 'gabung.js', 'store.js', 'akun.js', 'wizard.js', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest'];
 // font dan mesin baca struk ikut disimpan setelah pertama kali dipakai
 const OUTSIDE = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'tessdata.projectnaptha.com'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });

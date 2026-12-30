@@ -14,7 +14,7 @@ cp $N/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz out/assets/ocr/in
 for f in bricolage-grotesque-latin-{600,800} dm-sans-latin-{400,600} space-mono-latin-{400,700}; do
   cp $N/@fontsource/${f%-latin-*}/files/$f-normal.woff2 out/assets/fonts/
 done
-cp ../split.js ../gabung.js ../store.js ../akun.js ../app.js ../icon.svg out/assets/
+cp ../split.js ../gabung.js ../store.js ../akun.js ../wizard.js ../app.js ../icon.svg out/assets/
 python3 - <<'P'
 import re
 css = ''.join("@font-face{font-family:'%s';font-weight:%d;src:url(fonts/%s-latin-%d-normal.woff2)}" % (fam, w, d, w)

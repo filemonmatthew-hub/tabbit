@@ -156,8 +156,10 @@ button.main:disabled{opacity:.5}
   <div class="card"><h2>Terima transfer di mana?</h2><p class="lead">Ikut tertulis di pesan tagihan dan gambar struk.</p><textarea id="payInfo" rows="3" maxlength="200" placeholder="Contoh:&#10;BCA 1234567890 a.n. Nama&#10;GoPay 0812xxxx" aria-label="Info pembayaran"></textarea></div>
   <div class="card stack webonly" id="installCard" hidden><h2>Pasang di HP</h2><button class="main" id="install">Pasang di layar utama</button></div>
   <div class="card stack webonly"><h2>Aplikasi Android</h2><a href="Tabbit.apk" download style="color:inherit;font-weight:700">Download APK</a></div>
-  <div class="card stack"><h2>Data kamu</h2><p class="lead" style="margin:0">Tidak ada akun. Data cuma ada di perangkat ini, jadi simpan backup sesekali. Versi web menghitung jumlah pengunjung lewat Vercel Web Analytics (halaman, asal tautan, negara, jenis perangkat), tanpa isi tagihanmu.</p><button class="main" id="backup">Simpan backup</button><button id="restore">Pulihkan dari backup</button><button class="danger" id="wipe">Hapus semua data</button></div>
-  <p class="center">Tabbit 3.1 · buatan Filemon</p>
+  <div class="card stack" id="akunKartu"><h2>Akun</h2><div class="stack" id="akun" hidden></div></div>
+  <div class="card stack"><h2>Data kamu</h2><p class="lead" style="margin:0">Tanpa login, data cuma ada di perangkat ini, jadi simpan backup sesekali.</p><button class="main" id="backup">Simpan backup</button><button id="restore">Pulihkan dari backup</button><button class="danger" id="wipe">Hapus semua data</button></div>
+  <div class="card"><details><summary><b>Privasi</b></summary><p class="lead">Kalau kamu masuk dengan Google, riwayat tagihan (termasuk nama temanmu), info pembayaran, dan alamat emailmu disimpan di server Supabase di Singapura supaya bisa disinkronkan. Pengguna lain tidak bisa membukanya. Pengelola aplikasi secara teknis bisa mengaksesnya untuk merawat layanan, dan datanya tidak dijual atau dipakai untuk iklan. Foto struk tidak pernah dikirim.</p><p class="lead">Kamu bisa menghapus data online kapan saja; salinan di cadangan keamanan terhapus paling lama 30 hari kemudian. Tagihan yang belum selesai diisi tetap di perangkat ini.</p><p class="lead" style="margin:0">Versi web menghitung jumlah pengunjung lewat Vercel Web Analytics (halaman, asal tautan, negara, jenis perangkat), tanpa isi tagihanmu.</p></details></div>
+  <p class="center">Tabbit 3.2 · buatan Filemon</p>
 </section>
 <div id="wizard" hidden>
   <div class="step"><section class="card"><h2>Siapa aja yang ikut?</h2><p class="lead">Masukkan nama teman makanmu satu per satu.</p>
@@ -210,7 +212,9 @@ button.main:disabled{opacity:.5}
 <input type="file" id="file" accept=".json,application/json" hidden>
 <div id="bar"><div><button id="back" aria-label="Kembali">←</button><span><small>Total tagihan</small><b id="barTotal"></b></span><button class="main" id="next">Lanjut →</button></div></div>
 <script src="split.js"></script>
+<script src="gabung.js"></script>
 <script src="store.js"></script>
+<script src="akun.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const rp = n => 'Rp' + n.toLocaleString('id-ID');

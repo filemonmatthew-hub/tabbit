@@ -1,5 +1,6 @@
 // Riwayat tagihan, status bayar, dan teks untuk dibagikan. Tidak menyentuh tampilan.
 (function (root) {
+  const M = typeof module !== 'undefined' ? require('./gabung.js') : root.Gabung;
   const rp = n => 'Rp' + Number(n).toLocaleString('id-ID');
   const text = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
   const empty = () => ({ bills: [], friends: [], payInfo: '' });
@@ -46,11 +47,31 @@
       && b.draft && Array.isArray(b.draft.people) && Array.isArray(b.draft.items);
     return { bills: list(raw && raw.bills).filter(ok), friends: list(raw && raw.friends).filter(f => typeof f === 'string').slice(0, 20), payInfo: text(raw && raw.payInfo, 200) };
   }
+  // ---- sinkron antar perangkat
+  const newest = (a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  // Tagihan yang sama diubah di dua perangkat: isi tagihan ikut satu sisi, centang lunas digabung per orang.
+  function mergeBill(b, l, r) {
+    b = b || {};
+    const main = M.same(l.draft, b.draft) ? r : l, find = (x, id) => (x.shares || []).find(s => s.id === id);
+    const shares = main.shares.map(s => {
+      const [sb, sl, sr] = [b, l, r].map(x => find(x, s.id));
+      if (!sl || !sr || sl.amount !== sr.amount || sl.payer !== sr.payer) return s;
+      return { ...s, paid: M.pick(sb && sb.amount === s.amount ? sb.paid : false, sl.paid, sr.paid) };
+    });
+    return { ...main, shares };
+  }
+  function merge(b, l, r) {
+    if (M.same(l, b)) return r;
+    if (M.same(r, b)) return l;
+    return sanitize({ bills: M.list(b.bills, l.bills, r.bills, newest, mergeBill), friends: M.set(b.friends, l.friends, r.friends), payInfo: M.pick(b.payInfo, l.payInfo, r.payInfo) });
+  }
+  // Pertama kali masuk: semua tagihan dari akun dan perangkat ini dipakai.
+  const combine = (akun, hp) => sanitize({ bills: M.list([], akun.bills, hp.bills, newest, mergeBill), friends: M.set([], hp.friends, akun.friends), payInfo: akun.payInfo || hp.payInfo });
   const toBackup = app => JSON.stringify({ app: 'tabbit', format: 1, data: app });
   function fromBackup(t) {
     try { const f = JSON.parse(t); return f.app === 'tabbit' && f.data && Array.isArray(f.data.bills) ? sanitize(f.data) : null; }
     catch (e) { return null; }
   }
-  const api = { empty, upsert, togglePaid, outstanding, isSettled, remember, askText, groupText, sanitize, toBackup, fromBackup, rp };
+  const api = { merge, combine, empty, upsert, togglePaid, outstanding, isSettled, remember, askText, groupText, sanitize, toBackup, fromBackup, rp };
   if (typeof module !== 'undefined') module.exports = api; else root.Store = api;
 })(this);

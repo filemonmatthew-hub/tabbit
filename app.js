@@ -1,8 +1,13 @@
 // Beranda, detail tagihan, gambar struk, dan pengaturan. Wizard-nya ada di index.html.
 const APPKEY = 'tabbit-app';
-let A = Store.empty();
-try { const d = JSON.parse(localStorage.getItem(APPKEY)); if (d) A = Store.sanitize(d); } catch (e) {}
-const saveApp = () => { try { localStorage.setItem(APPKEY, JSON.stringify(A)); } catch (e) { toast('Gagal menyimpan. Cek ruang penyimpanan.'); } };
+let A, akun = null;
+function loadApp() {
+  A = Store.empty();
+  try { const d = JSON.parse(localStorage.getItem(APPKEY)); if (d) A = Store.sanitize(d); }
+  catch (e) { try { localStorage.setItem(APPKEY + '-rusak', localStorage.getItem(APPKEY)); localStorage.removeItem(APPKEY); } catch (e2) {} } // yang rusak disimpan terpisah, jangan dianggap "semua dihapus"
+}
+loadApp();
+const saveApp = () => { try { localStorage.setItem(APPKEY, JSON.stringify(A)); if (akun) akun.changed(); } catch (e) { toast('Gagal menyimpan. Cek ruang penyimpanan.'); } };
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const niceDate = d => new Date(d + 'T12:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 let view = 'home', openId = null;
@@ -14,8 +19,14 @@ function toast(msg, label, fn) {
   b.onclick = () => { $('toast').hidden = true; fn(); };
   $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, label ? 6000 : 2500);
 }
-let askYes;
-function ask(title, msg, yes, fn) { $('askTitle').textContent = title; $('askText').textContent = msg; $('askYes').textContent = yes; askYes = fn; $('ask').hidden = false; $('askNo').focus(); }
+let askYes, askCancel = null;
+function closeAsk() { $('ask').hidden = true; const alt = $('askAlt'); if (alt) alt.remove(); const c = askCancel; askCancel = null; if (c) c(); }
+// Dialog dengan satu atau dua pilihan; hasilnya nomor pilihan, atau null kalau batal.
+const pilih = (title, msg, labels) => new Promise(ok => {
+  ask(title, msg, labels[0], () => ok(0)); askCancel = () => ok(null);
+  if (labels[1]) $('ask').firstElementChild.append(el('button', { type: 'button', id: 'askAlt', textContent: labels[1], onclick: () => { askCancel = null; closeAsk(); ok(1); } }));
+});
+function ask(title, msg, yes, fn) { closeAsk(); $('askTitle').textContent = title; $('askText').textContent = msg; $('askYes').textContent = yes; askYes = fn; $('ask').hidden = false; $('askNo').focus(); }
 
 function show(v) {
   view = v;
@@ -177,8 +188,9 @@ $('backup').onclick = () => {
 window.fileSaved = () => toast('Backup tersimpan');
 $('restore').onclick = () => $('file').click();
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; if (f.size > 5e6) return toast('File terlalu besar'); f.text().then(restore); };
-$('wipe').onclick = () => ask('Hapus semua data?', 'Riwayat tagihan, daftar teman, dan info pembayaran hilang permanen.', 'Hapus', () => {
-  A = Store.empty(); clearAll(); render(); try { localStorage.removeItem(APPKEY); localStorage.removeItem('patungan'); } catch (e) {} show('home'); });
+$('wipe').onclick = () => ask('Hapus semua data?', akun.aktif() ? 'Data di perangkat ini dihapus dan kamu keluar dari akun. Data online tetap ada.' : 'Riwayat tagihan, daftar teman, dan info pembayaran hilang permanen.', 'Hapus', () => { akun.keluar(); wipeLocal(); });
+function wipeLocal() {
+  A = Store.empty(); clearAll(); render(); try { localStorage.removeItem(APPKEY); localStorage.removeItem('patungan'); } catch (e) {} show('home'); }
 
 $('newBill').onclick = startNew;
 $('resume').onclick = () => { render(); go(S.items.length ? 1 : 0); show('wizard'); };
@@ -197,14 +209,14 @@ $('dDelete').onclick = () => {
   saveApp(); show('home');
   toast('Tagihan dihapus', 'Urungkan', () => { A.bills.splice(i, 0, b); saveApp(); show('home'); });
 };
-$('askNo').onclick = () => $('ask').hidden = true;
-$('askYes').onclick = () => { $('ask').hidden = true; askYes(); };
+$('askNo').onclick = closeAsk;
+$('askYes').onclick = () => { const fn = askYes; askCancel = null; closeAsk(); fn(); };
 $('copyClose').onclick = () => $('copySheet').hidden = true;
-addEventListener('keydown', e => { if (e.key === 'Escape') { $('ask').hidden = $('copySheet').hidden = true; } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeAsk(); $('copySheet').hidden = true; } });
 
 // Tombol kembali Android: true kalau masih ada yang bisa dimundurkan.
 backStep = function () {
-  if (!$('ask').hidden || !$('copySheet').hidden) { $('ask').hidden = $('copySheet').hidden = true; return true; }
+  if (!$('ask').hidden || !$('copySheet').hidden) { closeAsk(); $('copySheet').hidden = true; return true; }
   if (view === 'home') return false;
   if (view === 'wizard' && step) { go(step - 1); return true; }
   show('home'); return true;
@@ -222,3 +234,18 @@ if (!window.Android && location.protocol === 'https:') {
   const s = document.createElement('script'); s.defer = true; s.src = '/_vercel/insights/script.js'; document.head.append(s);
 }
 show('home');
+
+// Tab lain menyimpan data: pakai yang terbaru.
+const redraw = () => { if (view !== 'wizard') show(view); };
+addEventListener('storage', e => { if (e.key === APPKEY) { loadApp(); redraw(); } });
+akun = Akun({
+  nama: 'tabbit', label: 'Tabbit', balik: 'com.filemon.patungan://login',
+  baca: () => { try { return localStorage.getItem(APPKEY) ? Store.sanitize(JSON.parse(JSON.stringify(A))) : null; } catch (e) { return null; } },
+  tulis(doc) { if (!doc) return wipeLocal(); localStorage.setItem(APPKEY, JSON.stringify(doc)); A = Store.sanitize(JSON.parse(JSON.stringify(doc))); redraw(); },
+  rapikan: Store.sanitize, gabung: Store.merge, pertama: Store.combine,
+  kosong: d => !d.bills.length && !d.friends.length && !d.payInfo,
+  sibuk: () => view === 'wizard' || !$('ask').hidden || document.activeElement === $('payInfo') || (!$('toast').hidden && !$('toastBtn').hidden),
+  pilih, toast });
+akun.start($('akun'), { teks: 'lead', utama: 'main', biasa: '', bahaya: 'danger' }).then(cekKartu);
+function cekKartu() { $('akunKartu').hidden = $('akun').hidden; }
+new MutationObserver(cekKartu).observe($('akun'), { attributes: true, attributeFilter: ['hidden'] }); cekKartu();

@@ -72,7 +72,7 @@ function matchCharges({ subtotal, discount = 0, tax = 0, service = 0, total = 0 
 // Reads the printed subtotal, discount, tax, service and total from OCR text.
 function parseCharges(text) {
   const kinds = [['subtotal', /sub\s*-?\s*total/i], ['discount', /disc|diskon|potongan/i], ['service', /servi[cs]e|layanan/i],
-    ['tax', /\b(ppn|pb1|pbjt|pajak|tax)\b/i], ['total', /^\W*(grand\s*)?total\b/i]];
+    ['tax', /\b(ppn|p[bp][1iln]{1,2}|pbjt|pajak|tax)\b/i], ['total', /^\W*(grand\s*)?total\b/i]];
   const out = {};
   for (const line of text.split('\n')) {
     const kind = kinds.find(k => k[1].test(line));
@@ -87,19 +87,46 @@ function portionLabel(qty = 1, people = 1) {
   if (qty <= 1) return `dibagi ${people}`;
   return qty === people ? `1 dari ${qty} porsi` : `${qty} porsi dibagi ${people}`;
 }
+// True when dropping one digit from a gives b: the usual way OCR gets a price wrong.
+const oneDigitSlip = (a, b) => { const s = String(a); return [...s].some((_, k) => s.slice(0, k) + s.slice(k + 1) === String(b)); };
 // Reads OCR text of a receipt into [{name, price, qty}], skipping totals, tax and payment lines.
 function parseReceipt(text) {
-  const skip = /(sub\s*total|total|pajak|\bppn\b|\bpb1\b|\btax\b|service|layanan|pembulatan|diskon|disc|tunai|cash|kembali|change|debit|kredit|qris|bayar|npwp|telp|jl\.|jalan|meja|kasir|tanggal|struk|order|bill)/i;
+  const skip = /(sub\s*total|total|pajak|\bppn\b|\bp[bp][1iln]{1,2}\b|\btax\b|service|layanan|pembulatan|diskon|disc|tunai|cash|kembali|change|debit|kredit|qris|bayar|npwp|telp|jl\.|jalan|meja|kasir|tanggal|struk|order|bill)/i;
+  const PRICE = String.raw`(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})(?:[.,]00)?`;
+  const priced = new RegExp(String.raw`^(.*?)[\s:]+${PRICE}$`, 'i');
+  const qtyLine = new RegExp(String.raw`^(\d{1,2})\s*(?:[x×*]+|@|pcs)\s*@?\s*${PRICE}(?:[\s=:]+${PRICE})?$`, 'i');
+  const number = s => Number(s.replace(/[.,]/g, ''));
+  const clean = s => s.replace(/[^\p{L}\p{N}&+()' -]/gu, '').trim();
+  const ok = price => price >= 500 && price <= 5000000;
   const out = [];
-  for (const line of text.split('\n')) {
-    const m = line.trim().match(/^(.*?)[\s:]+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})(?:[.,]00)?$/i);
-    if (!m || skip.test(line)) continue;
+  let above = null; // the line above: a name still waiting for its price, or an item
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/^\p{L}\s+(?=\d{1,2}\s*[x×]?\s+\p{L})/iu, '').replace(/(\d[.,])\s+(?=\d{3}\b)/g, '$1').replace(/(?<=\d[.,]?[oO]*)[oO](?=[.,oO\d]|$)/g, '0');
+    if (!line) continue;
+    if (skip.test(line)) { above = null; continue; }
+    const u = line.match(qtyLine);
+    if (u) {
+      const qty = Math.max(1, Number(u[1])), sum = qty * number(u[2]);
+      if (above && above.price) { if (above.price === sum) above.qty = qty; above = null; continue; }
+      let price = u[3] ? number(u[3]) : sum;
+      if (price !== sum && oneDigitSlip(price, sum)) price = sum;
+      if (ok(price)) out.push({ name: above ? above.name : 'Pesanan', price, qty });
+      above = null;
+      continue;
+    }
+    const m = line.match(priced);
+    if (!m) {
+      const name = clean(line.replace(/^\d{1,2}\s*[x×]?\s+/i, ''));
+      above = /\p{L}{2}/u.test(name) ? { name } : null;
+      continue;
+    }
     // quantity is written before the name ("2 x Nasi") or with the unit price ("Nasi 2 x 25.000")
     const q = m[1].match(/^(\d{1,2})\s*[x×]?\s+/i) || m[1].match(/\s(\d{1,2})\s*[x×]\s*@?\s*(?:rp\.?\s*)?[\d.,]+$/i);
     const qty = Math.max(1, q ? Number(q[1]) : 1);
-    const name = m[1].replace(/^\d+\s*[x×]?\s+/i, '').replace(/\s+\d{1,2}\s*[x×]\s*@?\s*(rp\.?\s*)?[\d.,]+$/i, '').replace(/\s+@?\s*(rp\.?\s*)?[\d.,]+$/i, '').replace(/[^\p{L}\p{N}&+()' -]/gu, '').trim();
-    const price = Number(m[2].replace(/[.,]/g, ''));
-    if (/\p{L}{2}/u.test(name) && price >= 500 && price <= 5000000) out.push({ name, price, qty });
+    const name = clean(m[1].replace(/^\d+\s*[x×]?\s+/i, '').replace(/\s+\d{1,2}\s*[x×]\s*@?\s*(rp\.?\s*)?[\d.,]+$/i, '').replace(/\s+@?\s*(rp\.?\s*)?[\d.,]+$/i, ''));
+    const price = number(m[2]);
+    above = null;
+    if (/\p{L}{2}/u.test(name) && !/^no$/i.test(name) && ok(price)) out.push(above = { name, price, qty });
   }
   return out;
 }
@@ -112,9 +139,8 @@ function repairPrices(items, { subtotal, tax = 0, service = 0 } = {}) {
   const diff = list.reduce((a, i) => a + i.price, 0) - subtotal;
   if (!diff) return list;
   const fixes = list.flatMap((it, n) => {
-    const from = String(it.price), to = it.price - diff;
-    const slip = to >= 500 && [...from].some((_, k) => from.slice(0, k) + from.slice(k + 1) === String(to));
-    return slip ? [[n, to]] : [];
+    const to = it.price - diff;
+    return to >= 500 && oneDigitSlip(it.price, to) ? [[n, to]] : [];
   });
   return fixes.length === 1 ? list.map((it, n) => n === fixes[0][0] ? { ...it, price: fixes[0][1] } : it) : list;
 }

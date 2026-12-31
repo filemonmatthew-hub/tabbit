@@ -130,6 +130,16 @@ textarea{width:100%;font:inherit;border-radius:14px;padding:12px;background:var(
 #toast button{background:var(--lime);color:#15142b;box-shadow:none;padding:4px 10px}
 .modal{position:fixed;inset:0;z-index:9;background:#0b0a1faa;display:grid;place-items:center;padding:24px}.modal .card{width:min(360px,100%)}.modal .actions{margin-top:16px}.modal .actions button{flex:1}
 .confetti{position:fixed;top:-12px;width:9px;height:14px;border-radius:3px;z-index:10;pointer-events:none;animation:fall 1.7s ease-in forwards}@keyframes fall{to{translate:var(--x) 105vh;rotate:720deg}}
+#askAlt{width:100%;margin-top:12px}
+#scanProg i{transition:width .3s}
+#cam{position:fixed;inset:0;z-index:11;background:#000;overflow:hidden}
+#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camFrame{position:absolute;inset:calc(64px + env(safe-area-inset-top,0px)) 8% calc(132px + env(safe-area-inset-bottom,0px));max-width:520px;margin-inline:auto;border:3px solid var(--lime);border-radius:18px;box-shadow:0 0 0 200vmax #0b0a1f8c}
+.camtop{position:absolute;inset:calc(16px + env(safe-area-inset-top,0px)) 16px auto;text-align:center;color:#fff;font-weight:700}
+.cambar{position:absolute;inset:auto 0 0;padding:0 20px calc(26px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+.cambar button{justify-self:start;background:#15142b;color:#fff;border-color:#ffffff66;box-shadow:none;min-height:48px}
+#camShot{justify-self:center;grid-column:2;width:80px;height:80px;border-radius:50%;background:var(--lime);border:6px solid #fff}
+#camTorch{justify-self:end;grid-column:3}#camTorch[aria-pressed=true]{background:var(--lime);color:#15142b}
 button.main:disabled{opacity:.5}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -159,7 +169,7 @@ button.main:disabled{opacity:.5}
   <div class="card stack" id="akunKartu"><h2>Akun</h2><div class="stack" id="akun" hidden></div></div>
   <div class="card stack"><h2>Data kamu</h2><p class="lead" style="margin:0">Tanpa login, data cuma ada di perangkat ini, jadi simpan backup sesekali.</p><button class="main" id="backup">Simpan backup</button><button id="restore">Pulihkan dari backup</button><button class="danger" id="wipe">Hapus semua data</button></div>
   <div class="card"><details><summary><b>Privasi</b></summary><p class="lead">Kalau kamu masuk dengan Google, riwayat tagihan (termasuk nama temanmu), info pembayaran, dan alamat emailmu disimpan di server Supabase di Singapura supaya bisa disinkronkan. Pengguna lain tidak bisa membukanya. Pengelola aplikasi secara teknis bisa mengaksesnya untuk merawat layanan, dan datanya tidak dijual atau dipakai untuk iklan. Foto struk tidak pernah dikirim.</p><p class="lead">Kamu bisa menghapus data online kapan saja; salinan di cadangan keamanan terhapus paling lama 30 hari kemudian. Tagihan yang belum selesai diisi tetap di perangkat ini.</p><p class="lead" style="margin:0">Versi web menghitung jumlah pengunjung lewat Vercel Web Analytics (halaman, asal tautan, negara, jenis perangkat), tanpa isi tagihanmu.</p></details></div>
-  <p class="center">Tabbit 3.2 · buatan Filemon</p>
+  <p class="center">Tabbit 3.3 · buatan Filemon</p>
 </section>
 <div id="wizard" hidden>
   <div class="step"><section class="card"><h2>Siapa aja yang ikut?</h2><p class="lead">Masukkan nama teman makanmu satu per satu.</p>
@@ -170,8 +180,10 @@ button.main:disabled{opacity:.5}
   </section></div>
 
   <div class="step" hidden><section class="card"><h2>Pesan apa aja?</h2><p class="lead">Harga diisi total untuk semua porsi.</p>
-    <div class="tools"><button id="scanBtn">📷 Foto struk</button><button id="addItem" class="main">＋ Isi manual</button></div>
-    <input type="file" id="scan" accept="image/*" hidden>
+    <button id="scanBtn" class="big">📷 Foto struk</button>
+    <div class="tools" style="margin-top:12px"><button id="galleryBtn">Dari galeri</button><button id="addItem" class="main">＋ Isi manual</button></div>
+    <input type="file" id="scan" accept="image/*" hidden><input type="file" id="scanCam" accept="image/*" capture="environment" hidden>
+    <span class="prog" id="scanProg" style="margin-top:14px" hidden><i></i></span>
     <p class="hint" id="scanMsg" role="status">Lalu ketuk nama yang ikut makan di tiap menu.</p>
     <div id="items"></div>
   </section></div>
@@ -206,6 +218,12 @@ button.main:disabled{opacity:.5}
   </div>
 </div>
 </main>
+<div id="cam" hidden role="dialog" aria-modal="true" aria-label="Foto struk">
+  <video id="camVideo" playsinline muted></video>
+  <div id="camFrame"></div>
+  <div class="camtop"><p id="camHint" role="status"></p></div>
+  <div class="cambar"><button id="camClose">Batal</button><button id="camShot" aria-label="Ambil foto"></button><button id="camTorch" aria-pressed="false" hidden>Senter</button></div>
+</div>
 <div id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastBtn" hidden></button></div>
 <div class="modal" id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="askTitle"><div class="card"><h2 id="askTitle"></h2><p class="lead" id="askText" style="margin:0"></p><div class="actions"><button id="askNo">Batal</button><button class="main" id="askYes"></button></div></div></div>
 <div class="modal" id="copySheet" hidden role="dialog" aria-label="Salin teks"><div class="card stack"><p class="lead" style="margin:0">Salin teks ini.</p><textarea id="copyBox" rows="9" readonly aria-label="Teks untuk disalin"></textarea><button id="copyClose">Tutup</button></div></div>
@@ -215,7 +233,9 @@ button.main:disabled{opacity:.5}
 <script src="gabung.js"></script>
 <script src="store.js"></script>
 <script src="akun.js"></script>
+<script src="foto.js"></script>
 <script src="wizard.js"></script>
+<script src="scan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

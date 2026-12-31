@@ -1,8 +1,10 @@
 package com.filemon.patungan;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
@@ -18,6 +20,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picker;
     private String saveContent;
+    private PermissionRequest camera;
 
     private static final String LOGIN = "https://tozapthygvqcebepanel.supabase.co/auth/v1/authorize?";
     private String loginResult;
@@ -85,6 +88,19 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /** The receipt camera: only for our own page, only video, and only after Android's own permission. */
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() { public void run() {
+                    boolean video = false;
+                    for (String r : request.getResources()) video |= PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r);
+                    if (!video || !HOST.equals(request.getOrigin().getHost())) { request.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { allowCamera(request); return; }
+                    if (camera != null) camera.deny();
+                    camera = request;
+                    requestPermissions(new String[] { Manifest.permission.CAMERA }, 3);
+                } });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) { if (camera == request) camera = null; }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = callback;
@@ -98,6 +114,14 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("https://" + HOST + "/");
+    }
+
+    private static void allowCamera(PermissionRequest request) { request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code != 3 || camera == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) allowCamera(camera); else camera.deny();
+        camera = null;
     }
 
     /** Back goes to the previous step first, then leaves the app. */

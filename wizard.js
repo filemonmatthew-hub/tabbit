@@ -162,6 +162,7 @@ function go(n) {
   if (window.onBill) $('bar').hidden = step === 3;
   if (window.onBill) { $('demo').hidden = step === 3; if (step === 0) renderFriends(); update(); }
   $('next').hidden = step === 3;
+  if (step === 1 && window.siapkanMesin) { siapkanMesin().catch(() => {}); istirahat(); } // dimuat duluan, jadi foto pertama tidak lama
   scrollTo(0, 0);
 }
 // Used by the Android back button: true when there was a previous step.
@@ -199,7 +200,7 @@ function confirmTwice(b, label, action) {
   b.dataset.sure = 1; b.textContent = 'Yakin ganti semua?';
   setTimeout(() => { delete b.dataset.sure; b.textContent = label; }, 3000);
 }
-function clearAll() { S = fresh(); $('copyMsg').textContent = ''; $('scanMsg').textContent = 'Lalu ketuk nama yang ikut makan di tiap menu.'; }
+function clearAll() { S = fresh(); $('copyMsg').textContent = ''; if (window.pesan) pesan(TEKS_AWAL); }
 function loadDemo() {
   clearAll();
   S.demo = true; S.title = 'Contoh';
@@ -223,41 +224,6 @@ $('copy').onclick = async () => {
   shareText(text);
 };
 
-// Receipt photo: OCR runs in the browser; the library is loaded only when needed.
-// The Android app ships the OCR files itself (see android/), so it works offline.
-const IN_APP = location.hostname === 'patungan.app';
-const local = path => new URL(path, location.href).href;
-const OCR_OPTS = IN_APP ? { workerPath: local('ocr/worker.min.js'), corePath: local('ocr'), langPath: local('ocr') } : {};
-function loadOCR() {
-  return window.Tesseract ? Promise.resolve() : new Promise((ok, fail) => {
-    document.head.append(el('script', { src: IN_APP ? 'ocr/tesseract.min.js' : 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', onload: ok, onerror: fail }));
-  });
-}
-$('scanBtn').onclick = () => $('scan').click();
-$('scan').onchange = async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  $('scanBtn').disabled = true;
-  $('scanMsg').textContent = 'Membaca struk... pertama kali agak lama.';
-  try {
-    await loadOCR();
-    const worker = await Tesseract.createWorker('ind', 1, OCR_OPTS);
-    const { data } = await worker.recognize(file);
-    await worker.terminate();
-    const found = parseReceipt(data.text);
-    const c = parseCharges(data.text);
-    repairPrices(found, c).forEach(f => addItem(f.name, f.price, f.qty));
-    if (c.subtotal) S.rSub = String(c.subtotal);
-    for (const [k, v] of [['rTax', c.tax], ['rSvc', c.service], ['rTotal', c.total], ['discount', c.discount]]) if (v) S[k] = String(v);
-    render();
-    const sub = num(S.rSub), sum = allItems();
-    $('scanMsg').textContent = found.length ? (sub && sub !== sum ? `⚠️ Jumlah menu ${rp(sum)}, tapi subtotal di struk ${rp(sub)}. Ada harga yang salah baca, cek lagi.`
-      : sub ? `✅ Pesanan terbaca, jumlahnya cocok dengan subtotal struk ${rp(sub)}.` : 'Pesanan terbaca. Cek lagi angkanya, bisa salah baca.') : 'Tidak ada pesanan yang terbaca. Coba foto lebih terang dan lurus, atau isi manual.';
-  } catch (err) {
-    $('scanMsg').textContent = 'Gagal membaca struk. Cek internet, atau isi manual.';
-  }
-  $('scanBtn').disabled = false; e.target.value = '';
-};
 if (window.Android) $('copy').textContent = 'Bagikan teks';
 render();
 go(0);

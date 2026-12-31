@@ -216,6 +216,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { closeAsk(); $('copy
 
 // Tombol kembali Android: true kalau masih ada yang bisa dimundurkan.
 backStep = function () {
+  if (tutupKamera()) return true;
   if (!$('ask').hidden || !$('copySheet').hidden) { closeAsk(); $('copySheet').hidden = true; return true; }
   if (view === 'home') return false;
   if (view === 'wizard' && step) { go(step - 1); return true; }

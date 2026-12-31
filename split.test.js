@@ -60,3 +60,16 @@ test('repairs one stray OCR digit using the printed subtotal', () => {
   assert.deepStrictEqual(read([75000, 710000, 110000, 90000, 25000, 419210]), [75000, 70000, 110000, 90000, 25000]);
   assert.deepStrictEqual(read([715000, 710000, 110000, 90000, 25000]), [715000, 710000, 110000, 90000, 25000]);
 });
+test('joins a name with the quantity line printed under it', () => assert.deepStrictEqual(
+  parseReceipt('Meja: 7 Kasir: Rina\nAir Mineral\n2 Xx 56,000 112,000\nAyam Bakar Madu\n2 x 38,000 716,000\n| Ikan Gurame\n| 1 x 14,000 14, 000 |\nTeh Tawar\n2 x 5.000\nSubtotal 212,000'),
+  [{ name: 'Air Mineral', price: 112000, qty: 2 }, { name: 'Ayam Bakar Madu', price: 76000, qty: 2 }, { name: 'Ikan Gurame', price: 14000, qty: 1 }, { name: 'Teh Tawar', price: 10000, qty: 2 }]));
+test('a quantity line under an already priced item only sets its quantity', () => assert.deepStrictEqual(
+  parseReceipt('Nasi Goreng 50.000\n2 x 25.000\nEs Teh 5.OOO'), [{ name: 'Nasi Goreng', price: 50000, qty: 2 }, { name: 'Es Teh', price: 5000, qty: 1 }]));
+test('ignores the date, the time and the closing words', () => assert.deepStrictEqual(
+  parseReceipt('Warung Maju\n12/12/2026 19:20\nNo 004512\nKopi 18.000,-\nTerima kasih'), [{ name: 'Kopi', price: 18000, qty: 1 }]));
+test('a misread tax label is still not a menu', () => {
+  const t = 'Ikan 72.000\nSubtotal 72.000\nPB1i 10$ 7.200\nTOTAL 79.200';
+  assert.deepStrictEqual([parseReceipt(t).length, parseCharges(t).tax], [1, 7200]);
+});
+test('drops a stray letter read from the paper edge', () => assert.deepStrictEqual(
+  parseReceipt('i 2 Cah Kangkung 118.000'), [{ name: 'Cah Kangkung', price: 118000, qty: 2 }]));

@@ -1,25 +1,42 @@
-// Membaca struk: kamera di dalam app atau foto dari galeri, dirapikan (foto.js), lalu dibaca di HP ini juga.
-// Mesin bacanya dimuat sekali dan dipakai lagi. Di APK filenya sudah ikut (lihat android/), jadi jalan offline.
+// Membaca struk: kamera di dalam app atau foto dari galeri, lalu dibaca di HP ini juga (baca.js, model di folder ocr/).
+// Mesinnya dimuat sekali dan dipakai lagi. Di APK filenya sudah ikut, jadi jalan tanpa internet.
 const IN_APP = location.hostname === 'patungan.app';
-const local = path => new URL(path, location.href).href;
-const OCR_OPTS = IN_APP ? { workerPath: local('ocr/worker.min.js'), corePath: local('ocr'), langPath: local('ocr') } : {};
-const BATAS_WAKTU = 60000;
+const BATAS_WAKTU = 90000;
 let mesin = null, tidur = 0, maju = () => {};
 
-function loadOCR() {
-  return window.Tesseract ? Promise.resolve() : new Promise((ok, fail) => {
-    document.head.append(el('script', { src: IN_APP ? 'ocr/tesseract.min.js' : 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', onload: ok, onerror: fail }));
+const muatSkrip = src => new Promise((ok, fail) => document.head.append(el('script', { src, onload: ok, onerror: () => fail(new Error('muat')) })));
+// Mesin di latar belakang. Bentuknya { baca(gambar), tutup() }.
+function mesinLatar() {
+  return new Promise((ok, fail) => {
+    const w = new Worker('baca-kerja.js'), tunggu = new Map(); let id = 0;
+    const gagal = e => { w.terminate(); for (const t of tunggu.values()) t.fail(e); tunggu.clear(); fail(e); };
+    w.onerror = () => gagal(new Error('latar'));
+    w.onmessage = ({ data: p }) => {
+      if (p.muat) return maju('muat', p.muat);
+      if (p.gagal) return gagal(new Error(p.gagal));
+      if (p.siap) return ok({ tutup: () => w.terminate(), baca: g => new Promise((ok, fail) => { tunggu.set(++id, { ok, fail }); w.postMessage({ id, g }, [g.d.buffer]); }) });
+      if (p.maju) return maju('baca', p.maju);
+      const t = tunggu.get(p.id); tunggu.delete(p.id);
+      if (t) p.salah ? t.fail(new Error(p.salah)) : t.ok(p.teks);
+    };
   });
+}
+// Cadangan untuk HP yang worker-nya tidak jalan: layar tersendat sebentar, tapi struknya tetap terbaca.
+async function mesinDepan() {
+  if (!window.ort) await muatSkrip('ocr/ort.wasm.min.js');
+  if (!window.muatPembaca) await muatSkrip('baca.js');
+  const p = await muatPembaca(ort, new URL('ocr/', location.href).href, n => maju('muat', n));
+  return { tutup() {}, baca: g => p.baca(g, n => maju('baca', n)) };
 }
 function siapkanMesin() {
   clearTimeout(tidur);
   if (!mesin) {
-    const m = mesin = loadOCR().then(() => Tesseract.createWorker('ind', 1, { ...OCR_OPTS, logger: p => maju(p) }));
+    const m = mesin = mesinLatar().catch(mesinDepan);
     m.catch(() => { if (mesin === m) mesin = null; }); // gagal dimuat: boleh dicoba lagi
   }
   return mesin;
 }
-function matikanMesin() { const m = mesin; mesin = null; if (m) m.then(w => w.terminate()).catch(() => {}); }
+function matikanMesin() { const m = mesin; mesin = null; if (m) m.then(p => p.tutup()).catch(() => {}); }
 const istirahat = () => { clearTimeout(tidur); tidur = setTimeout(matikanMesin, 180000); };
 const batasi = (janji, ms) => new Promise((ok, fail) => {
   const t = setTimeout(() => fail(new Error('lama')), ms);
@@ -29,45 +46,26 @@ const batasi = (janji, ms) => new Promise((ok, fail) => {
 function bukaFoto(file) {
   return new Promise((ok, fail) => {
     const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => { try { ok(keAbu(img, 0, 0, img.naturalWidth, img.naturalHeight)); } catch (e) { fail(e); } URL.revokeObjectURL(url); };
+    img.onload = () => { try { ok(kePiksel(img, 0, 0, img.naturalWidth, img.naturalHeight)); } catch (e) { fail(e); } URL.revokeObjectURL(url); };
     img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('format')); };
     img.src = url;
   });
 }
-// Foto HP bisa 12 sampai 50 megapiksel; sisi terpanjang 2200 sudah cukup buat tulisan struk.
-function keAbu(sumber, x, y, w, h) {
-  const s = Math.min(1, 2200 / Math.max(w, h)), c = el('canvas', { width: Math.round(w * s), height: Math.round(h * s) });
+// Foto HP bisa 12 sampai 50 megapiksel; sisi terpanjang 2400 sudah cukup buat tulisan struk.
+function kePiksel(sumber, x, y, w, h) {
+  const s = Math.min(1, 2400 / Math.max(w, h)), c = el('canvas', { width: Math.round(w * s), height: Math.round(h * s) });
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.imageSmoothingQuality = 'high';
   g.drawImage(sumber, x, y, w, h, 0, 0, c.width, c.height);
-  const p = g.getImageData(0, 0, c.width, c.height).data, o = { d: new Uint8ClampedArray(c.width * c.height), w: c.width, h: c.height };
-  for (let i = 0; i < o.d.length; i++) o.d[i] = p[i * 4] * 0.299 + p[i * 4 + 1] * 0.587 + p[i * 4 + 2] * 0.114;
+  const o = { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   c.width = 0;
   return o;
 }
-function keKanvas(g) {
-  const c = el('canvas', { width: g.w, height: g.h }), k = c.getContext('2d'), im = k.createImageData(g.w, g.h);
-  for (let i = 0; i < g.d.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g.d[i]; im.data[i * 4 + 3] = 255; }
-  k.putImageData(im, 0, 0);
-  return c;
-}
-const uraikan = text => { const c = parseCharges(text); return { c, items: repairPrices(parseReceipt(text), c) }; };
-const selisih = h => h.c.subtotal && h.items.length ? Math.abs(h.items.reduce((a, i) => a + i.price, 0) - h.c.subtotal) : Infinity;
-
 async function bacaStruk(foto) {
-  await new Promise(ok => setTimeout(ok, 30)); // biar tulisan "Merapikan foto" sempat tampil
-  const rapi = rapikan(foto), w = await siapkanMesin();
-  const baca = async g => (await w.recognize(keKanvas(g))).data;
-  // kertasnya tidak ketemu berarti fotonya ramai; memutarnya cuma bikin lama
-  const satu = await bacaSemuaArah(rapi.g, baca, rapi.kertas ? undefined : [0]);
-  let hasil = uraikan(satu.text);
-  // jumlahnya belum cocok: baca sekali lagi dengan ukuran lain, lalu pakai yang paling cocok
-  if (selisih(hasil) && satu.confidence >= 60) {
-    const lagi = uraikan((await bacaSemuaArah(rapi.g, baca, [satu.arah], 1200)).text);
-    if (selisih(lagi) < selisih(hasil) || (selisih(lagi) === selisih(hasil) && lagi.items.length > hasil.items.length)) hasil = lagi;
-  }
-  return hasil;
+  const p = await siapkanMesin();
+  const { items, charges } = readReceipt(await p.baca(foto));
+  return { c: charges, items: repairPrices(items, charges) };
 }
 
 let sibukBaca = false;
@@ -82,11 +80,8 @@ async function proses(ambil) {
   sibukBaca = true;
   $('scanBtn').disabled = $('galleryBtn').disabled = true;
   const tagihan = S;
-  pesan('Merapikan foto...', 8);
-  maju = p => {
-    if (p.status === 'recognizing text') pesan('Membaca struk...', 35 + p.progress * 60);
-    else if (/load|initializ/.test(p.status)) pesan('Menyiapkan pembaca struk, cuma sekali di awal...', 12 + (p.progress || 0) * 18);
-  };
+  pesan('Membuka foto...', 5);
+  maju = (tahap, n) => tahap === 'baca' ? pesan('Membaca struk...', 30 + n * 68) : pesan('Menyiapkan pembaca struk, cuma sekali di awal...', 8 + n * 20);
   try {
     const { c, items } = await batasi(ambil().then(bacaStruk), BATAS_WAKTU);
     maju = () => {};
@@ -155,15 +150,25 @@ async function bukaKamera() {
     if (!IN_APP) toast('Kamera di app belum bisa dipakai', 'Kamera HP', () => $('scanCam').click());
   }
 }
-// Hanya bagian di dalam bingkai (plus sedikit pinggiran) yang diambil.
-function jepret() {
+// Bagian di dalam bingkai (plus sedikit pinggiran) dari gambar video.
+function cuplikan() {
   const v = $('camVideo'), a = v.getBoundingClientRect(), b = $('camFrame').getBoundingClientRect();
-  if (!v.videoWidth) return;
   const s = Math.max(a.width / v.videoWidth, a.height / v.videoHeight), m = b.width * 0.05; // object-fit: cover
   const kiri = (a.width - v.videoWidth * s) / 2, atas = (a.height - v.videoHeight * s) / 2;
   const x = Math.max(0, (b.left - a.left - m - kiri) / s), y = Math.max(0, (b.top - a.top - m - atas) / s);
-  const w = Math.min(v.videoWidth - x, (b.width + 2 * m) / s), h = Math.min(v.videoHeight - y, (b.height + 2 * m) / s);
-  const foto = keAbu(v, x, y, w, h);
+  return kePiksel(v, x, y, Math.min(v.videoWidth - x, (b.width + 2 * m) / s), Math.min(v.videoHeight - y, (b.height + 2 * m) / s));
+}
+// Foto sungguhan dari kamera jauh lebih tajam daripada gambar video. Kalau HP-nya tidak bisa, pakai gambar video.
+async function jepret() {
+  if (!$('camVideo').videoWidth || $('camShot').disabled) return;
+  const ini = bukaKe;
+  $('camShot').disabled = true; $('camHint').textContent = 'Tahan sebentar, jangan goyang...';
+  let foto = cuplikan();
+  const track = aliran.getVideoTracks()[0];
+  if (window.ImageCapture && track) {
+    try { const besar = await bukaFoto(await batasi(new ImageCapture(track).takePhoto(), 5000)); if (Math.max(besar.w, besar.h) >= Math.max(foto.w, foto.h)) foto = besar; } catch (e) {}
+  }
+  if (ini !== bukaKe) return; // sudah dibatalkan
   tutupKamera();
   proses(async () => foto);
 }

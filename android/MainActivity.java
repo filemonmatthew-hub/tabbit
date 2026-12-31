@@ -74,10 +74,9 @@ public class MainActivity extends Activity {
                 Uri u = r.getUrl();
                 if (!HOST.equals(u.getHost())) return null;
                 String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1);
-                String type = path.endsWith(".js") ? "application/javascript" : path.endsWith(".html") ? "text/html" : path.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream";
+                String type = path.endsWith(".js") ? "application/javascript" : path.endsWith(".html") ? "text/html" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".wasm") ? "application/wasm" : path.endsWith(".json") ? "application/json" : "application/octet-stream";
                 try {
-                    // .gz files are stored under another name so the packager leaves them alone
-                    return new WebResourceResponse(type, "UTF-8", getAssets().open(path.endsWith(".gz") ? path + ".bin" : path));
+                    return new WebResourceResponse(type, "UTF-8", getAssets().open(path));
                 } catch (IOException e) {
                     return new WebResourceResponse("text/plain", "UTF-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
                 }

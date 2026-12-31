@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert');
-const { allocate, splitBill, parseReceipt, portionLabel, parseCharges, matchCharges, findMethods, repairPrices } = require('./split.js');
+const { readReceipt, allocate, splitBill, parseReceipt, portionLabel, parseCharges, matchCharges, findMethods, repairPrices } = require('./split.js');
 const people = [{ id: 1 }, { id: 2 }, { id: 3 }];
 test('rounding never loses a rupiah', () => assert.deepStrictEqual(allocate(100, [1, 1, 1]), [34, 33, 33]));
 test('service then tax, shared by what each person ordered', () => {
@@ -73,3 +73,37 @@ test('a misread tax label is still not a menu', () => {
 });
 test('drops a stray letter read from the paper edge', () => assert.deepStrictEqual(
   parseReceipt('i 2 Cah Kangkung 118.000'), [{ name: 'Cah Kangkung', price: 118000, qty: 2 }]));
+const lines = r => r.items.map(i => [i.qty, i.name, i.price]);
+test('real layouts: code and name first, then unit price, quantity and sum', () => {
+  const r = readReceipt('1001-Choco Bun\n22.000\tx1\t22.000\n2001-Milk Toast\n22.000×2\t44.000\n6002-Plastic Bag Medium\n0\tx1\t0\nTotal Item:\t3\nTotal.\t66.000\nCash\nTendered:\t70.000\nChange:\t4.000');
+  assert.deepStrictEqual([lines(r), r.charges], [[[1, 'Choco Bun', 22000], [2, 'Milk Toast', 44000]], { subtotal: 66000, total: 66000 }]);
+});
+test('real layouts: quantity and unit without an x, restaurant tax and service', () => {
+  const r = readReceipt('Jamur Crispy\n2\t13.500\t27,000\nEs Teh\n2\t7.500\t15,000\nSubtotal\tRp 42.000\nPB1(10%)\tRp 4.200\nSC(3%)\tRp 1.260\nTotal\tRp 47.460\nCash\tRp 100.000');
+  assert.deepStrictEqual([lines(r), r.charges], [[[2, 'Jamur Crispy', 27000], [2, 'Es Teh', 15000]], { subtotal: 42000, tax: 4200, service: 1260, total: 47460 }]);
+});
+test('real layouts: discount under each item', () => {
+  const r = readReceipt('1X\t@8000\nAREM - AREM\t8,000\nDISC ITEM\t-40.000%\nAMOUNT\t-3,200\n1X\t@9000\nLEMPER\t9,000\nDISC ITEM\t-40.000%\nAMOUNT\t-3,600\nSUBTOTAL\t10,200\nTOTAL\t10,200\nCASH\t20,000');
+  assert.deepStrictEqual([lines(r), r.charges], [[[1, 'AREM - AREM', 8000], [1, 'LEMPER', 9000]], { subtotal: 17000, discount: 6800, total: 10200 }]);
+});
+test('real layouts: amounts without separators, sub total misread, KFC tax', () => {
+  assert.deepStrictEqual(lines(readReceipt('RTD Kunyit 1 15000\t15000\nTepung Jagung 1\t15000\n15000\nSub Total\t30000\nTunai\t30000')), [[1, 'RTD Kunyit', 15000], [1, 'Tepung Jagung', 15000]]);
+  assert.deepStrictEqual(readReceipt('Colonel Burger\t13,636\nSub Tatal\t13,636\nP.Rest 10 %\t1,364\nTotal\t15,000').charges, { subtotal: 13636, tax: 1364, total: 15000 });
+});
+test('menu names that look like other rows stay in the menu', () => assert.deepStrictEqual(
+  lines(readReceipt('1 SC/P SUPER SUPREME\t47,273\n2 Chicken Tender\t50.000\nPaket Promo Hemat\t25.000')), [[1, 'SC/P SUPER SUPREME', 47273], [2, 'Chicken Tender', 50000], [1, 'Paket Promo Hemat', 25000]]));
+test('real layouts: weighed food, quantity printed above the name, discounts with the minus behind', () => {
+  const r = readReceipt('Operator Anna\n0.264X 98,500\nIKAN GABUS FRESH\t26,004\n1X 14.000\nBENECOL LYCHEE 2S\t14.000\nDiscount\t1.400-\nMEGA Discount\t600\n1X 6.000\n7 UP CAN 330 ML\t6,000\nSUBTOTAL:\t44,004');
+  assert.deepStrictEqual([lines(r), r.charges], [[[1, 'IKAN GABUS FRESH', 26004], [1, 'BENECOL LYCHEE 2S', 14000], [1, '7 UP CAN 330 ML', 6000]], { subtotal: 46004, discount: 2000 }]);
+});
+test('real layouts: prices that already include tax, and a topping inside the price', () => {
+  const r = readReceipt('1X S-Fresh Lemon Lime @14,000\t14,000\n100%\n1X S-Fresh Lemon Lime @14,000\t17,000\nBubbles\t3,000\nPB1:\t2,818\nSubtotal:\t28,182\nTotal:\t31,000');
+  assert.deepStrictEqual([r.items.map(i => i.price), r.charges], [[14000, 17000], { subtotal: 31000, total: 31000 }]);
+});
+test('real layouts: small amounts at the right edge', () => assert.deepStrictEqual(
+  lines(readReceipt('1\tKFC DAY\t34,545\n1\tCHARGE TA\t909\nREGAL MARIE 125 GR\t12,200\nSUBTTL\t47,654')), [[1, 'KFC DAY', 34545], [1, 'CHARGE TA', 909], [1, 'REGAL MARIE 125 GR', 12200]]));
+test('real layouts: cashier words for subtotal and total, item codes, quantity on its own row', () => {
+  const r = readReceipt('0050\tNASI RAMES\t15,000\nES TEH/TAWAR\t11,000\nTAXABLE1\t26,000\nSERVICE CH\t1,950\nTAX 10%\t2,795\nCamScanner\t30,745');
+  assert.deepStrictEqual([lines(r), r.charges], [[[1, 'NASI RAMES', 15000], [1, 'ES TEH/TAWAR', 11000]], { subtotal: 26000, tax: 2795, service: 1950, total: 30745 }]);
+  assert.deepStrictEqual(lines(readReceipt('3\t18,000\nTMP KpK\t54,000\nTL\t.54,000')), [[3, 'TMP KpK', 54000]]);
+});

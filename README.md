@@ -5,7 +5,7 @@ Split a bill by what each person ordered, including service charge and tax (Indo
 - Shared items are split between the people who had them
 - Discount, service charge, then tax; rounding never loses a rupiah
 - In-app camera with a frame for the receipt, or pick a photo from the gallery
-- Straightens the photo and evens out the light (`foto.js`), then reads it on the device with Tesseract.js (the photo is not uploaded)
+- Reads the receipt on the device with PP-OCRv6 and ONNX Runtime Web (`baca.js`, models in `ocr/`); the photo is not uploaded
 - Bill history with who has paid, and a reminder message per person
 - Share the receipt as an image or text, with your transfer details
 - Optional Google sign-in to sync bills between devices

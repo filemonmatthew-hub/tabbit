@@ -69,18 +69,6 @@ function matchCharges({ subtotal, discount = 0, tax = 0, service = 0, total = 0 
   const { off, miss, ...best } = found[0];
   return best;
 }
-// Reads the printed subtotal, discount, tax, service and total from OCR text.
-function parseCharges(text) {
-  const kinds = [['subtotal', /sub\s*-?\s*total/i], ['discount', /disc|diskon|potongan/i], ['service', /servi[cs]e|layanan/i],
-    ['tax', /\b(ppn|p[bp][1iln]{1,2}|pbjt|pajak|tax)\b/i], ['total', /^\W*(grand\s*)?total\b/i]];
-  const out = {};
-  for (const line of text.split('\n')) {
-    const kind = kinds.find(k => k[1].test(line));
-    const nums = line.match(/\d{1,3}(?:[.,]\s?\d{3})+|\d{3,7}/g);
-    if (kind && nums) out[kind[0]] = Number(nums.at(-1).replace(/\D/g, ''));
-  }
-  return out;
-}
 // How a person's part of one line reads on the receipt, e.g. "1 dari 2 porsi".
 function portionLabel(qty = 1, people = 1) {
   if (people <= 1) return qty > 1 ? `${qty} porsi` : '';
@@ -89,47 +77,129 @@ function portionLabel(qty = 1, people = 1) {
 }
 // True when dropping one digit from a gives b: the usual way OCR gets a price wrong.
 const oneDigitSlip = (a, b) => { const s = String(a); return [...s].some((_, k) => s.slice(0, k) + s.slice(k + 1) === String(b)); };
-// Reads OCR text of a receipt into [{name, price, qty}], skipping totals, tax and payment lines.
-function parseReceipt(text) {
-  const skip = /(sub\s*total|total|pajak|\bppn\b|\bp[bp][1iln]{1,2}\b|\btax\b|service|layanan|pembulatan|diskon|disc|tunai|cash|kembali|change|debit|kredit|qris|bayar|npwp|telp|jl\.|jalan|meja|kasir|tanggal|struk|order|bill)/i;
-  const PRICE = String.raw`(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})(?:[.,]00)?`;
-  const priced = new RegExp(String.raw`^(.*?)[\s:]+${PRICE}$`, 'i');
-  const qtyLine = new RegExp(String.raw`^(\d{1,2})\s*(?:[x×*]+|@|pcs)\s*@?\s*${PRICE}(?:[\s=:]+${PRICE})?$`, 'i');
-  const number = s => Number(s.replace(/[.,]/g, ''));
-  const clean = s => s.replace(/[^\p{L}\p{N}&+()' -]/gu, '').trim();
-  const ok = price => price >= 500 && price <= 5000000;
-  const out = [];
-  let above = null; // the line above: a name still waiting for its price, or an item
-  for (const raw of text.split('\n')) {
-    const line = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/^\p{L}\s+(?=\d{1,2}\s*[x×]?\s+\p{L})/iu, '').replace(/(\d[.,])\s+(?=\d{3}\b)/g, '$1').replace(/(?<=\d[.,]?[oO]*)[oO](?=[.,oO\d]|$)/g, '0');
-    if (!line) continue;
-    if (skip.test(line)) { above = null; continue; }
-    const u = line.match(qtyLine);
-    if (u) {
-      const qty = Math.max(1, Number(u[1])), sum = qty * number(u[2]);
-      if (above && above.price) { if (above.price === sum) above.qty = qty; above = null; continue; }
-      let price = u[3] ? number(u[3]) : sum;
-      if (price !== sum && oneDigitSlip(price, sum)) price = sum;
-      if (ok(price)) out.push({ name: above ? above.name : 'Pesanan', price, qty });
-      above = null;
-      continue;
-    }
-    const m = line.match(priced);
-    if (!m) {
-      const name = clean(line.replace(/^\d{1,2}\s*[x×]?\s+/i, ''));
-      above = /\p{L}{2}/u.test(name) ? { name } : null;
-      continue;
-    }
-    // quantity is written before the name ("2 x Nasi") or with the unit price ("Nasi 2 x 25.000")
-    const q = m[1].match(/^(\d{1,2})\s*[x×]?\s+/i) || m[1].match(/\s(\d{1,2})\s*[x×]\s*@?\s*(?:rp\.?\s*)?[\d.,]+$/i);
-    const qty = Math.max(1, q ? Number(q[1]) : 1);
-    const name = clean(m[1].replace(/^\d+\s*[x×]?\s+/i, '').replace(/\s+\d{1,2}\s*[x×]\s*@?\s*(rp\.?\s*)?[\d.,]+$/i, '').replace(/\s+@?\s*(rp\.?\s*)?[\d.,]+$/i, ''));
-    const price = number(m[2]);
-    above = null;
-    if (/\p{L}{2}/u.test(name) && !/^no$/i.test(name) && ok(price)) out.push(above = { name, price, qty });
-  }
-  return out;
+// What a receipt row is about, tested in this order. The rest are menu rows.
+const ROW_KINDS = [
+  ['skip', /total\s*(item|qty|barang|pcs|porsi|pax)|jumlah\s*(item|barang)|npwp|\btel[ph]?\b|telepon|\bjl\b|\bjalan\b|\bmeja\b|\btable\b|\bkasir\b|cashier|\btanggal\b|\bstruk\b|\border\b|\bbill\b|receipt|\bguest\b|\bpax\b|terima\s*kasih|thank/i],
+  ['subtotal', /s[uo]b\s*[-.]?\s*t[oa0t]|s\.?b\.?t[o0]ta[l!]|jumlah\s*(harga|pesanan)|taxable/i],
+  ['rounding', /pembulatan|\bround(ing|ed)/i],
+  ['discount', /\bdis[ck]|diskon|potongan|^\W*(promo|voucher)/i],
+  ['service', /servi[cs]e?|layanan|\bs\.?c\.?(?=\s*([(\d:%]|rp|$))|\bs\.?\s?chg\b|svc/i],
+  ['tax', /\b(ppn|p[bp][1iln]{1,2}|pbjt|pajak|tax|vat|[pf][.\s]\s?rest\w*)\b/i],
+  ['grand', /grand\s*t[o0]t|total\s*(belanja|bayar|tagihan|akhir)|amount\s*due|balance|\bdue\b|harus\s*dibayar/i],
+  ['paid', /tunai|\bcash|kembali|change|debi?e?t|kredit|credit|\bcard\b|\bedc\b|qris|gopay|\bovo\b|\bdana\b|shopeepay|bayar|\bpaid\b|\bpay\b|payment|\btendered|visa|master/i],
+  ['total', /(^|[^a-z])t\W?[oa0]?ta[l1!|]|^\W*(tl|hold|b\/?fwd)\b/i],
+  ['count', /^\W*(items?|pcs|qty)\s*[:.=]?\s*\d/i],
+];
+const MONEY = /(-\s?)?(?:rp\.?\s*|idr\s*|@\s*)?(\d{1,3}(?:\s?[.,:;]\s?\d{3})+(?!\d)|\d{1,3}(?=\s?k\b)|\d{3,7}(?![\d]))(\s?k\b)?(?:[.,]\d{2}(?!\d))?(?:,-|(-)(?!\d))?/gi;
+// Splits a row into its words and its amounts. "loose" also accepts amounts printed without a separator (15000).
+function readRow(raw, loose) {
+  let s = raw.replace(/\t/g, '  ').replace(/(?<=\d[.,]?[oO]*)[oO](?=[.,oO\d]|\s|$)/g, '0')
+    .replace(/\b\d{1,4}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ').replace(/\b\d{1,2}[:.]\d{2}([:.]\d{2})?\b(?![.,]?\d)/g, ' ')
+    .replace(/-?\s?\d+([.,]\d+)?\s*%/g, ' ').replace(/^\W*\d{3,}\s*-\s*(?=\p{L})/u, '');
+  const money = [];
+  const words = s.replace(MONEY, (m, minus, n, k, tail, at) => {
+    const plain = !/[.,:;]/.test(n) && !k, before = s.slice(0, at), after = s.slice(at + m.length);
+    if (/[\p{L}\d]$/u.test(before) && !/[x×]$/i.test(before) || /^[\p{L}]{2}/u.test(after) || /^[\d/]/.test(after)) return m;
+    const column = /\s{2}$/.test(before) && !/[\p{L}\d]/u.test(after); // a small amount standing alone at the right edge
+    if (plain && !loose && !column && !/@/.test(m) || /^0/.test(n)) return m;
+    money.push((minus || tail ? -1 : 1) * Number(n.replace(/\D/g, '')) * (k ? 1000 : 1));
+    return '\u0001';
+  });
+  return { words, money };
 }
+// Reads the text of a receipt, one row per line, into its menu and its charges.
+function readReceipt(text) {
+  const lines = text.split('\n').map(l => l.replace(/^[^\p{L}\p{N}@+-]+/u, '').trimEnd()).filter(Boolean);
+  const loose = !/\d[.,]\s?\d{3}(?!\d)/.test(text);
+  const c = {}, items = [], totals = [];
+  let names = null, qtyAhead = 0, last = null, closed = false, waiting = '', off = 0;
+  const clean = s => s.replace(/\u0001/g, ' ').replace(/[^\p{L}\p{N}&+()'./% -]/gu, ' ').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}(]+|[^\p{L}\p{N})]+$/gu, '').trim();
+  const hasName = s => /\p{L}{2}/u.test(s);
+  const setCharge = (kind, v) => {
+    if (kind === 'grand') c.grand = v;
+    else if (kind === 'total') totals.push(v);
+    else if (kind === 'discount') c.discount = (c.discount || 0) + Math.abs(v);
+    else if (kind === 'subtotal' || kind === 'count') { if (!c[kind]) c[kind] = v; }
+    else if (kind === 'rounding' || kind === 'tax' || kind === 'service') c[kind] = v;
+  };
+  for (const [at, line] of lines.entries()) {
+    const { words, money } = readRow(line, loose), found = ROW_KINDS.find(k => k[1].test(line)), kind = found && found[0];
+    if (kind === 'skip') { names = null; waiting = ''; continue; }
+    if (kind) {
+      const v = money.at(-1);
+      waiting = v === undefined && !/\d/.test(words) && kind !== 'paid' ? kind : '';
+      if (v !== undefined && kind !== 'paid') setCharge(kind, v);
+      if (items.length && !['discount', 'rounding'].includes(kind)) closed = true;
+      names = null; last = null;
+      continue;
+    }
+    if (waiting && money.length && !hasName(clean(words))) { setCharge(waiting, money.at(-1)); waiting = ''; continue; }
+    waiting = '';
+    if (closed) { // the total may be printed under a name nobody can read
+      const v = money.at(-1), due = (c.subtotal || 0) - (c.discount || 0) + (c.tax || 0) + (c.service || 0);
+      if (v && c.subtotal && (c.tax || c.service) && !totals.length && !c.grand && Math.abs(v - due) <= 1000) totals.push(v);
+      continue;
+    }
+    // an amount below zero between the menus is that menu's discount
+    if (money.length && money.at(-1) < 0) { off += -money.at(-1); continue; }
+    // "0.264X 98,500" above "IKAN GABUS 26,004": the quantity is printed before the name
+    const ahead = money.length === 1 && line.match(/^(\d{1,3}(?:[.,]\d{1,3})?)(?:\s*[x×]\s*|\s+)@?\s*(?:rp\.?\s*)?\d/i), next = ahead && lines[at + 1] && readRow(lines[at + 1], loose);
+    if (next && hasName(clean(next.words)) && next.money.length && Math.abs(next.money.at(-1) - Number(ahead[1].replace(',', '.')) * money[0]) <= 100) {
+      qtyAhead = Math.max(1, Math.round(Number(ahead[1].replace(',', '.')))); names = null; last = null; continue;
+    }
+    let label = clean(words).replace(/^0\d{2,}\s+(?=\p{L})/u, '').replace(/(?<=\p{Ll})1$/u, ' 1').replace(/^\p{L}\s+(?=\d{1,2}\s*[x×]?\s+\p{L})/iu, ''), qty = qtyAhead;
+    const front = label.match(/^(\d{1,2})(?:\s*[x×]+(?=\s|$)|\s+|(?=\p{Lu}{2}))/iu), only = label.match(/^(?:[x×]\s*)?(\d{1,2})(?:\s*[x×]+)?$/i);
+    if (only) { qty = Number(only[1]); label = ''; }
+    else if (front && !(money.length && Number(front[1]) > 1 && (qtyAhead || money.at(-1) % Number(front[1])))) { qty = Number(front[1]); label = label.slice(front[0].length).trim(); }
+    label = label.replace(/^[x×]+\s+/i, '');
+    const back = label.match(/\s(?:[x×]\s*)?(\d{1,2})(?:\s*[x×]+)?$/i);
+    if (back && !front && money.length > 1 && money.at(-1) === Number(back[1]) * money.at(-2)) { qty = Number(back[1]); label = label.slice(0, back.index); }
+    else if (back && /[x×]/i.test(back[0])) { qty = qty || Number(back[1]); label = label.slice(0, back.index); }
+    else if (back && !front && back[1] === '1' && !money[1]) label = label.slice(0, back.index);
+    if (hasName(label)) {
+      if (!money.length) { names = label; last = null; continue; }
+    } else {
+      if (!money.length) { // "0" closes a free item such as a plastic bag
+        if (/(^|\s)[0oO]\s*$/.test(line)) { names = null; last = null; }
+        continue;
+      }
+      if (last && !names) { // the unit price printed under an item that already has its price
+        if (last.price === money.at(-1) || (qty && last.price === qty * money[0])) { if (qty) last.qty = qty; last = null; continue; }
+      }
+      if (/@/.test(line) && !names && money.length === 1) { qtyAhead = qty || 1; continue; } // "1X @8000", the name comes on the next row
+      if (!names && !qty && money.length < 2) continue;
+      label = names || 'Pesanan';
+    }
+    let price = money.at(-1);
+    const unit = money.length > 1 ? money.at(-2) : 0;
+    if (unit) {
+      if (!qty && price % unit === 0 && price / unit < 100) qty = price / unit;
+      else if (qty && price !== qty * unit && oneDigitSlip(price, qty * unit)) price = qty * unit;
+      else if (price % unit === 0 && price / unit < 100 && qty * unit !== price) qty = price / unit;
+    } else if (names && label === names && qty > 1 && /[x×@]/i.test(line)) price *= qty; // "2 x 5.000" without the sum
+    // a topping whose price is already inside the item above
+    if (last && last.unit && money.length === 1 && !qty && last.price === last.qty * (last.unit + price)) continue;
+    names = null; qtyAhead = 0; last = null;
+    if (items.length > 1 && !unit && price === items.reduce((t, i) => t + i.price, 0)) { c.subtotal = c.subtotal || price; closed = true; continue; } // a sum under a name we do not know
+    if (price < 100 || price > 20000000) continue;
+    items.push(last = { name: label, price, qty: Math.max(1, qty || 1), unit });
+  }
+  items.forEach(i => delete i.unit);
+  const sum = items.reduce((t, i) => t + i.price, 0);
+  if (off) c.discount = (c.discount || 0) + off;
+  if (totals.length > 1 && !c.subtotal && totals[0] !== totals.at(-1)) c.subtotal = totals[0];
+  const total = c.grand || totals.at(-1), extra = (c.tax || 0) + (c.service || 0);
+  if (!c.subtotal && c.count === sum) c.subtotal = sum;
+  if (extra && sum === total) { c.subtotal = sum; c.tax = c.service = 0; } // menu prices already include the tax
+  if (!c.subtotal && total && !extra && items.length) c.subtotal = total + (c.discount || 0);
+  if (c.subtotal && c.discount && sum - c.discount === c.subtotal) c.subtotal = sum; // printed after the discount
+  const charges = {};
+  for (const k of ['subtotal', 'discount', 'tax', 'service']) if (c[k]) charges[k] = c[k];
+  if (total) charges.total = total;
+  return { items, charges };
+}
+const parseReceipt = text => readReceipt(text).items;
+const parseCharges = text => readReceipt(text).charges;
 // OCR sometimes adds a stray digit to one price. The printed subtotal shows it:
 // fix it only when dropping one digit from exactly one price makes the sum right.
 function repairPrices(items, { subtotal, tax = 0, service = 0 } = {}) {
@@ -144,4 +214,4 @@ function repairPrices(items, { subtotal, tax = 0, service = 0 } = {}) {
   });
   return fixes.length === 1 ? list.map((it, n) => n === fixes[0][0] ? { ...it, price: fixes[0][1] } : it) : list;
 }
-if (typeof module !== 'undefined') module.exports = { allocate, splitBill, parseReceipt, portionLabel, parseCharges, matchCharges, findMethods, repairPrices };
+if (typeof module !== 'undefined') module.exports = { readReceipt, allocate, splitBill, parseReceipt, portionLabel, parseCharges, matchCharges, findMethods, repairPrices };

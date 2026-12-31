@@ -6,15 +6,13 @@ cd "$(dirname "$0")"
 export KEYSTORE_PASS
 J=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
 rm -rf out && mkdir -p out/cls out/assets/ocr out/assets/fonts out/res/mipmap-xxxhdpi out/npm
-(cd out/npm && npm i --silent tesseract.js@5.1.1 tesseract.js-core@5 @tesseract.js-data/ind@1 @fontsource/bricolage-grotesque@5 @fontsource/dm-sans@5 @fontsource/space-mono@5 >/dev/null)
+(cd out/npm && npm i --silent @fontsource/bricolage-grotesque@5 @fontsource/dm-sans@5 @fontsource/space-mono@5 >/dev/null)
 N=out/npm/node_modules
-cp $N/tesseract.js/dist/{tesseract.min.js,worker.min.js} out/assets/ocr/
-cp $N/tesseract.js-core/tesseract-core{,-simd}-lstm.wasm.js out/assets/ocr/
-cp $N/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz out/assets/ocr/ind.traineddata.gz.bin
+cp ../ocr/{det.onnx,rec.onnx,huruf.json,LISENSI.txt,ort.wasm.min.js,ort-wasm-simd.wasm,ort-wasm.wasm} out/assets/ocr/
 for f in bricolage-grotesque-latin-{600,800} dm-sans-latin-{400,600} space-mono-latin-{400,700}; do
   cp $N/@fontsource/${f%-latin-*}/files/$f-normal.woff2 out/assets/fonts/
 done
-cp ../split.js ../gabung.js ../store.js ../akun.js ../foto.js ../wizard.js ../scan.js ../app.js ../icon.svg out/assets/
+cp ../split.js ../gabung.js ../store.js ../akun.js ../baca.js ../baca-kerja.js ../wizard.js ../scan.js ../app.js ../icon.svg out/assets/
 python3 - <<'P'
 import re
 css = ''.join("@font-face{font-family:'%s';font-weight:%d;src:url(fonts/%s-latin-%d-normal.woff2)}" % (fam, w, d, w)
